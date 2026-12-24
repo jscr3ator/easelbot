@@ -5,6 +5,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, re
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { near } from './files.mjs'
+import { Used, since } from './used.mjs'
 const bad = (m, status = 400) => Object.assign(new Error(m), { status }), id = () => randomBytes(8).toString('hex')
 const str = (v, max, what) => { if (typeof v !== 'string' || !v.trim()) throw bad(`${what} is empty.`); if (v.length > max) throw bad(`${what} is too long.`); return v.trim() }
 const slug = (t, what = 'The name') => { const s = str(t, 80, what).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); if (!s) throw bad(`${what} needs a letter or number.`); return s }
@@ -28,9 +29,12 @@ const when = w => {
 const kinds = { skill: ['skills', n => join(n, 'SKILL.md')], command: ['commands', n => n + '.md'], helper: ['agents', n => n + '.md'] }
 const split = t => { const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/); return m ? { head: m[1], body: m[2].trim() } : { head: '', body: t.trim() } }
 
+/** The sign and colour an AI has everywhere. */
+const faceOf = (id, a) => { const [logo, tint] = { opencode: ['O', '#3a3f44'], 'claude-code': ['claude', '#c96442'], 'codex-cli': ['openai', '#0f0f0f'] }[id] || [a?.logo || '', a?.tint || '']; return { logo, tint } }
+
 export class Setup {
-  constructor({ home, oc, boards, programs }) {
-    Object.assign(this, { home, oc, boards, programs, put: new Map() }); this.file = join(home, 'setup.json'); this.d = { apps: [], snippets: [], buttons: {}, schedules: [], programs: [] }
+  constructor({ home, oc, boards, programs, used = new Used(home) }) {
+    Object.assign(this, { home, oc, boards, programs, put: new Map(), used }); this.file = join(home, 'setup.json'); this.d = { apps: [], snippets: [], buttons: {}, schedules: [], programs: [] }
     if (existsSync(this.file)) Object.assign(this.d, JSON.parse(readFileSync(this.file, 'utf8'))); for (const p of this.d.programs) programs?.add(p)
     for (const s of this.d.schedules) if (s.on && s.next && s.next < Date.now() - 6e5) { s.missed = s.next; s.next = nextRun(s.when); if (!s.next) s.on = false } // missed while closed: said, never run late as a surprise
   }
@@ -88,7 +92,7 @@ export class Setup {
   /** One AI program on this computer. It is only started to look inside when `fresh` is set. */
   async program(x, fresh) {
     const s = await x.state(fresh).catch(() => ({ installed: true, signedIn: false })), a = x.about || {}, own = x.provider.startsWith('own-')
-    return { id: x.provider, name: x.name, logo: a.logo || { Claude: 'claude', Codex: 'openai' }[x.name] || '', tint: a.tint || { Claude: '#c96442', Codex: '#0f0f0f' }[x.name] || '', site: a.site || { Claude: 'claude.com/claude-code', Codex: 'developers.openai.com/codex/cli' }[x.name] || '', program: x.program, own, line: own ? x.line.join(' ') : undefined, installed: !!s.installed, signedIn: s.installed ? s.signedIn ?? null : false, plan: s.plan || '', why: s.why || '', models: (s.models || []).map(m => ({ id: m.id, name: m.name, about: m.about })) }
+    return { id: x.provider, name: x.name, ...faceOf(x.provider, a), site: a.site || { Claude: 'claude.com/claude-code', Codex: 'developers.openai.com/codex/cli' }[x.name] || '', program: x.program, own, line: own ? x.line.join(' ') : undefined, installed: !!s.installed, signedIn: s.installed ? s.signedIn ?? null : false, plan: s.plan || '', why: s.why || '', models: (s.models || []).map(m => ({ id: m.id, name: m.name, about: m.about })) }
   }
   async checkProgram({ id }) { const x = this.programs.of(id); if (!x) throw bad('That program is not known here.', 404); return this.program(x, true) }
   async addProgram({ name, command }) {
@@ -163,10 +167,17 @@ export class Setup {
   /* ----- safety and usage ----- */
   async allowed() { const { data } = await this.oc.call('GET', '/api/permission/saved'); return { allowed: data.map(p => ({ id: p.id, action: p.action, what: p.resource })) } }
   async forget({ id: i }) { if (!/^[\w-]{1,120}$/.test(i || '')) throw bad('That is already gone.'); await this.oc.call('DELETE', '/api/permission/saved/' + i); return {} }
+  /** The last 30 days of every AI: OpenCode tells it by itself, Claude Code and Codex from their own records, the others from the canvases here. */
   async usage() {
-    if (this.oc.missing) return { unavailable: true }
-    const now = Date.now(), q = '?' + new URLSearchParams({ from: String(now - 30 * 864e5), to: String(now) }), [{ data: s }, l] = await Promise.all([this.oc.call('GET', '/api/experimental/session/stats' + q), this.oc.call('GET', '/api/experimental/usage/limits' + this.q(this.home)).catch(() => null)])
-    const sum = t => t.input + t.output + t.reasoning + t.cache.read + t.cache.write; return { chats: s.sessions, asks: s.prompts, cost: s.cost, words: sum(s.tokens), days: s.activity, models: s.models.map(m => ({ id: m.model.id, by: m.model.providerID, words: sum(m.tokens), cost: m.cost, steps: m.steps })).sort((a, b) => b.words - a.words).slice(0, 12), limits: l?.data || null }
+    const quiet = [], [own, theirs] = await Promise.all([this.oc.missing ? null : this.openCode().catch(() => { quiet.push('OpenCode') }), this.used.look()]), from = Date.parse(since()), known = theirs.ais.map(a => a.id)
+    const others = (this.programs?.list || []).filter(x => !known.includes(x.provider) && x.provider !== 'claude-code' && x.provider !== 'codex-cli').map(x => { const l = this.boards.all().filter(b => b.model?.providerID === x.provider).map(b => b.turns.filter(t => t.at >= from && !t.shell).length).filter(Boolean); return { id: x.provider, name: x.name, asks: l.reduce((a, b) => a + b, 0), chats: l.length, words: null, days: {}, models: [] } }).filter(a => a.asks)
+    const ais = [own, ...theirs.ais, ...others].filter(Boolean).sort((a, b) => (b.words || 0) - (a.words || 0)), sum = k => ais.reduce((n, a) => n + (a[k] || 0), 0), days = {}; for (const a of ais) for (const [d, n] of Object.entries(a.days)) days[d] = (days[d] || 0) + n
+    return { chats: sum('chats'), asks: sum('asks'), words: sum('words'), cost: own?.cost || 0, days: Object.entries(days).map(([date, steps]) => ({ date, steps })), models: ais.flatMap(a => a.models.map(m => ({ ...m, ai: a.name }))).filter(m => m.words).sort((a, b) => b.words - a.words).slice(0, 12), ais: ais.map(({ days, models, ...a }) => ({ ...a, ...faceOf(a.id, this.programs?.of(a.id)?.about) })), quiet, counting: !theirs.done }
+  }
+  async openCode() {
+    const now = Date.now(), { data: s } = await this.oc.call('GET', '/api/experimental/session/stats?' + new URLSearchParams({ from: String(now - 30 * 864e5), to: String(now) })), sum = t => t.input + t.output + t.reasoning + t.cache.read + t.cache.write, models = new Map()
+    for (const m of s.models) { const had = models.get(m.model.id), x = { id: m.model.id, by: m.model.providerID, words: sum(m.tokens), cost: m.cost, steps: m.steps }; if (had) for (const k of ['words', 'cost', 'steps']) had[k] += x[k]; else models.set(x.id, x) } // the same model through two accounts is one line
+    return { id: 'opencode', name: 'OpenCode', asks: s.prompts, chats: s.sessions, words: sum(s.tokens), cost: s.cost, days: Object.fromEntries(s.activity.map(d => [d.date, d.steps])), models: [...models.values()] }
   }
 }
 /** What the page may ask for. From another device only looking and running what is already set up is allowed. */

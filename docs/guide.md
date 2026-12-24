@@ -131,6 +131,7 @@ Panels, new canvases and filing happen at once. Apps, skills, schedules and butt
 ## Everything else
 
 - **Setup** has connected apps (MCP), AI accounts, know-how (skills, commands, helpers, snippets), schedules, safety, usage and preferences.
+- **Usage** counts the last 30 days of every AI on this computer, also what you did with them outside Easelbot. OpenCode tells its numbers itself. For Claude Code and Codex, Easelbot takes only the numbers out of the records they keep in your home folder. For other programs it counts the requests on your canvases. All of it stays on your computer.
 - **Safety**: on Normal, the agent works freely inside the project folder but asks before it installs something on your computer, uses administrator rights or leaves the folder.
 - **Changes** (the branch icon) saves checkpoints, switches versions, and opens and merges GitHub pull requests through the `gh` tool if you have it.
 - **Compare several**, in the model menu, gives one request to up to four models. Each works in its own copy. Keep the one you like and its changes go into your project.

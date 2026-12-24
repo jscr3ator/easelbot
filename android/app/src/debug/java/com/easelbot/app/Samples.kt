@@ -86,3 +86,18 @@ fun exampleBoard(n: Int, phase: Int=1): Obj {
         }
     }
 }
+
+/** A job with many steps, like a real one: pages it looked at, commands it ran and the result. */
+fun longJob(steps: Int,turns: Int=1): Board = buildJsonObject {
+    put("id",sampleId(1)); put("title","F1 leaderboard"); put("updated",1798135200000L); put("status","done")
+    putJsonArray("turns") { repeat(turns) { n -> addJsonObject {
+        val at=1798135200000L-(turns-n)*3600000L
+        put("id","t$n"); put("at",at); put("text",if(turns==1) "Make an F1 leaderboard" else "Change number ${n+1}"); put("reply","The leaderboard is ready."); put("took",900000)
+        putJsonArray("trail") { repeat(steps) { i -> addJsonObject {
+            put("at",at+i*5000L)
+            if(i%3==0) { put("kind","page"); put("url","https://example.com/$i"); put("shot",samplePic(20+i%11)) }
+            else { put("kind","run"); put("command","python3 step$i.py"); put("out","Step $i\nready") }
+        } } }
+    } } }
+    putJsonArray("frames") { repeat(turns) { n -> addJsonObject { put("turn","t$n"); put("at",1798135200000L-(turns-n)*3600000L+800000); put("shot",samplePic(9)) } } }
+}.board()!!

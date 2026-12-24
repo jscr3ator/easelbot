@@ -148,7 +148,7 @@ val views=listOf("Chat","Result","Canvas","Story","Timeline","Map","Files")
                         when(name) {
                             "Chat" -> Chat(session,library,board,open,created,earlier) { askId=it; sheet="answer" }
                             "Result" -> Result(session,board,role==Role.OWN,open)
-                            "Canvas" -> Spread(session,board,library,open)
+                            "Canvas" -> Spread(session,board,library,{ select("Story") },open)
                             "Story" -> Story(session,board,library,open)
                             "Timeline" -> Timeline(session,library,listOf(board),created,open)
                             "Map","Files" -> Parts(session,board,library,name=="Map",open)

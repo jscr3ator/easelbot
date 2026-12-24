@@ -79,6 +79,25 @@ private class LayoutPlan(val width: Float) {
     val captions=mutableListOf<Caption>()
     val tiles=mutableListOf<Tile>()
     val links=mutableListOf<Pair<Offset,Offset>>()
+    val rest=mutableListOf<Pair<Int,androidx.compose.ui.geometry.Rect>>()
+}
+
+/** One request on the canvas: what matters most on the way, then the result. `more` steps are left to Story. */
+internal data class Chapter(val shown: List<Moment>,val more: Int)
+internal fun chapter(all: List<Moment>,most: Int=6): Chapter {
+    val main=all.lastOrNull { it.shot!=null && it.step?.kind=="page" } ?: all.lastOrNull { it.shot!=null } ?: all.last()
+    fun weight(m: Moment)=when {
+        m.step?.kind=="given" || m.step?.kind=="comment" -> 4
+        m.shot!=null && m.step?.kind=="page" -> 3
+        m.shot!=null && m.step?.kind=="file" -> 2
+        m.shot!=null -> 1
+        else -> 0
+    }
+    val older=all.filter { it!==main }
+    val kept=if(older.size<=most) older else older.withIndex()
+        .sortedWith(compareByDescending<IndexedValue<Moment>> { weight(it.value) }.thenByDescending { it.index })
+        .take(most).sortedBy { it.index }.map { it.value }
+    return Chapter(kept+main,older.size-kept.size)
 }
 
 private fun heading(prompt: String,number: Int): String {
@@ -90,8 +109,9 @@ private fun heading(prompt: String,number: Int): String {
 
 // Lay out the work in logical units. Pair single studies, reserving a whole
 // row for revisions. The text measurement uses the actual system font scale.
-private fun arrange(groups: List<List<Moment>>,ratios: Map<String,Float>,wide: Boolean,
+private fun arrange(chapters: List<Chapter>,ratios: Map<String,Float>,wide: Boolean,
                     measure: (String,Float)->Float): LayoutPlan {
+    val groups=chapters.map { it.shown }
     val plan=LayoutPlan(if(wide) 960f else 384f)
     fun aspect(m: Moment)=ratios[m.shot] ?: 1.5f
     fun tile(m: Moment,x: Float,y: Float,width: Float,maxHeight: Float): Tile {
@@ -136,6 +156,11 @@ private fun arrange(groups: List<List<Moment>>,ratios: Map<String,Float>,wide: B
                 plan.tiles+=tiles
                 rowTop=tiles.maxOf { it.rect.bottom }+8
             }
+            val more=chapters[index+n].more
+            if(more>0) {
+                plan.rest+=more to androidx.compose.ui.geometry.Rect(x,rowTop,x+width-mainWidth-20,rowTop+44)
+                rowTop+=52
+            }
             if(n>0 && older.isEmpty()) previous?.let { plan.links+=it.rect.centerRight to main.rect.centerLeft }
             plan.tiles+=main
             previous=main
@@ -148,28 +173,32 @@ private fun arrange(groups: List<List<Moment>>,ratios: Map<String,Float>,wide: B
     return plan
 }
 
-@Composable fun Spread(session: Session,b: Board,library: Library,open: (String)->Unit) {
+@Composable fun Spread(session: Session,b: Board,library: Library,story: ()->Unit={},open: (String)->Unit) {
     val groups=remember(b,library) {
         library.history(listOf(b)).filter { it.shot!=null || it.step?.paper!=null || it.step?.kind=="comment" }
             .ifEmpty { listOf(Moment(b,b.ai,b.updated,b.summary,b.shot,prompt=b.title)) }
             .groupBy { it.request }.values.sortedBy { group ->
                 b.turns.indexOfFirst { it.id==group.first().request }.takeIf { it>=0 } ?: Int.MAX_VALUE
             }.map { group ->
-                group.asReversed().distinctBy { it.shot ?: it.step }.asReversed()
+                chapter(group.asReversed().distinctBy { it.shot ?: it.step }.asReversed())
             }
     }
-    val ids=remember(groups) { groups.flatten().mapNotNull { it.shot }.distinct() }
+    val ids=remember(groups) { groups.flatMap { it.shown }.mapNotNull { it.shot }.distinct() }
     val ratios by produceState<Map<String,Float>?>(null,session,ids) {
-        value=coroutineScope {
+        val found=java.util.concurrent.ConcurrentHashMap<String,Float>()
+        coroutineScope {
             // Match Shot's decode width so the fitted view can reuse the session cache.
-            // Keep the number of outstanding reads bounded on long projects.
-            ids.chunked(3).flatMap { batch -> batch.map { id -> async {
+            // The newest work first, three at a time.
+            val reading=launch { ids.asReversed().chunked(3).forEach { batch -> batch.map { id -> async {
                 try {
                     val bitmap=session.image(id,512)
-                    id to bitmap.width.toFloat()/bitmap.height
-                } catch(e: CancellationException) { throw e } catch(_: Exception) { id to 1.5f }
-            } }.awaitAll() }.toMap()
+                    found[id]=bitmap.width.toFloat()/bitmap.height
+                } catch(e: CancellationException) { throw e } catch(_: Exception) { found[id]=1.5f }
+            } }.awaitAll() } }
+            // A slow picture must not hold back the others.
+            if(withTimeoutOrNull(2500) { reading.join() }==null) { value=found.toMap(); reading.join() }
         }
+        value=found.toMap()
     }
     val dot=c.dot
     val link=c.soft.copy(alpha=.6f)
@@ -189,8 +218,15 @@ private fun arrange(groups: List<List<Moment>>,ratios: Map<String,Float>,wide: B
         }
         val fit=min(w/plan.width,h/plan.height)*.96f
         val origin=Offset((w-plan.width*fit)/2,(h-plan.height*fit)/2+6*fit)
-        var zoom by remember(plan,fit) { mutableFloatStateOf(fit) }
-        var shift by remember(plan,fit) { mutableStateOf(origin) }
+        // A long project would be too small to read, so it opens on the newest work instead.
+        val readable=w/plan.width*.96f
+        val home=if(fit<readable*.5f) readable else fit
+        val start=if(home==fit) origin else Offset((w-plan.width*home)/2,h-(plan.height+20)*home)
+        var zoom by remember(w,h) { mutableFloatStateOf(home) }
+        var shift by remember(w,h) { mutableStateOf(start) }
+        var moved by remember(w,h) { mutableStateOf(false) }
+        // New work and arriving pictures never pull away the spot someone is looking at.
+        LaunchedEffect(plan,home,start) { if(!moved) { zoom=home; shift=start } }
         val scope=rememberCoroutineScope()
         var fling by remember(plan) { mutableStateOf<Job?>(null) }
         DisposableEffect(plan) { onDispose { fling?.cancel() } }
@@ -220,7 +256,7 @@ private fun arrange(groups: List<List<Moment>>,ratios: Map<String,Float>,wide: B
                 val initial=awaitFirstDown(false)
                 fling?.cancel()
                 tracker.addPosition(initial.uptimeMillis,initial.position)
-                var moved=false
+                var dragged=false
                 var pinched=false
                 var travel=Offset.Zero
                 do {
@@ -231,33 +267,35 @@ private fun arrange(groups: List<List<Moment>>,ratios: Map<String,Float>,wide: B
                     travel+=delta
                     val change=event.changes.first()
                     tracker.addPosition(change.uptimeMillis,change.position)
-                    if(point != Offset.Unspecified && (moved || travel.getDistance()>viewConfiguration.touchSlop || event.changes.size>1)) {
+                    if(point != Offset.Unspecified && (dragged || travel.getDistance()>viewConfiguration.touchSlop || event.changes.size>1)) {
+                        dragged=true
                         moved=true
-                        val next=(zoom*event.calculateZoom()).coerceIn(fit*.65f,maxOf(fit*4,6*density.density))
+                        val next=(zoom*event.calculateZoom()).coerceIn(fit*.65f,maxOf(home*4,6*density.density))
                         val target=point+(shift-point)*(next/zoom)+delta
                         zoom=next
                         place(target)
                         event.changes.forEach { it.consume() }
                     }
                 } while(event.changes.any { it.pressed })
-                if(moved && !pinched && motion) {
+                if(dragged && !pinched && motion) {
                     val v=tracker.calculateVelocity()
                     fling=scope.launch {
                         Animatable(shift,Offset.VectorConverter).animateDecay(Offset(v.x,v.y),decay) { place(value) }
                     }
                 }
             }
-        }.pointerInput(plan,fit) {
+        }.pointerInput(plan,home) {
             detectTapGestures(onDoubleTap={ p ->
                 fling?.cancel()
+                moved=true
                 val q=(p-shift)/zoom
                 val rect=plan.tiles.firstOrNull { it.rect.contains(q) }?.rect
-                val target=if(zoom>fit*1.2f) fit else if(rect==null) fit*2 else min(w/rect.width,h/rect.height)*.92f
-                val goal=if(target==fit) origin else Offset(w/2,h/2)-(rect?.center ?: q)*target
-                val start=shift
+                val target=if(zoom>home*1.2f) home else if(rect==null) home*2 else min(w/rect.width,h/rect.height)*.92f
+                val goal=if(target==home) start else Offset(w/2,h/2)-(rect?.center ?: q)*target
+                val from=shift
                 val old=zoom
                 fling=scope.launch { animate(0f,1f,animationSpec=spring(stiffness=1000f)) { t,_ ->
-                    zoom=old+(target-old)*t; place(start+(goal-start)*t)
+                    zoom=old+(target-old)*t; place(from+(goal-from)*t)
                 } }
             })
         }) {
@@ -272,9 +310,12 @@ private fun arrange(groups: List<List<Moment>>,ratios: Map<String,Float>,wide: B
             val resolution=if(zoom>3f) 1536 else 512
             for((m,rect) in plan.tiles) if(viewport.overlaps(rect)) key(m.request,m.shot,m.step) {
                 val frame=Modifier.at(rect.topLeft,rect.width).height(rect.height.dp).clip(RoundedCornerShape(8.dp))
-                if(m.shot!=null && ratios==null) Box(frame.background(c.side).testTag("decoding"))
-                else if(m.shot!=null) Shot(session,m.shot,m.title,frame,decodeWidth=resolution,open={ open(m.shot) })
+                if(m.shot!=null) Shot(session,m.shot,m.title,frame,decodeWidth=resolution,open={ open(m.shot) })
                 else Document(m.step?.paper ?: Paper(false,m.title),frame)
+            }
+            for((more,rect) in plan.rest) Box(Modifier.at(rect.topLeft,rect.width).height(rect.height.dp).clip(RoundedCornerShape(8.dp))
+                .background(c.side).clickable(role=androidx.compose.ui.semantics.Role.Button,onClickLabel="Show every step",onClick=story),Alignment.Center) {
+                Words("+$more more steps",14,600,c.soft,lines=1)
             }
         }
     }

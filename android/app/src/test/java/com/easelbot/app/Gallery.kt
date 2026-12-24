@@ -62,7 +62,7 @@ class Gallery {
             "offline","retry","no-access-role","sign-out","remove","missing",
             "link-used","link-incomplete","ask","bring","selected-answer","picture-error","thinking")+status.keys
         val home=listOf("Agents","Wall","Timeline","Board","Calendar","Garden","layout","manage","requests","single-request")
-        val project=listOf("Result","Canvas","Story","Map","Files","project-time","views","document","output","team","detail")
+        val project=listOf("Result","Canvas","Story","Map","Files","project-time","views","document","output","team","detail","long-job","long-project")
         val scenes=if(System.getProperty("gallery")=="quick") main else main+home+project+more+"drawing"
         var page by mutableStateOf("")
         rule.setContent {
@@ -99,6 +99,8 @@ class Gallery {
                                 else -> {
                                     val board=when(page) {
                                         "new" -> null
+                                        "long-job" -> longJob(90)
+                                        "long-project" -> longJob(20,9)
                                         "document" -> list[6]
                                         "output" -> list[7]
                                         "team","Canvas","Story","Map","Files","project-time" -> list[8]
@@ -116,6 +118,7 @@ class Gallery {
                                         when(page) {
                                             "question","permission","selected-answer" -> "answer"
                                             "project-time" -> "Timeline"
+                                            "long-job","long-project" -> "Canvas"
                                             "document","output" -> "Result"
                                             "drawing" -> "viewer"
                                             "detail" -> "Files"

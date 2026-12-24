@@ -4,7 +4,7 @@ See and steer what your AI is making from your phone. The AI and your files stay
 
 ## Install
 
-1. Download [Easelbot-Android.apk](https://github.com/jscr3ator/easelbot/releases/download/android-v1.0.0/Easelbot-Android.apk) on your phone and open it. Android asks once whether your browser may install apps. You need Android 9 or newer.
+1. Download [Easelbot-Android.apk](https://github.com/jscr3ator/easelbot/releases/download/android-v1.0.1/Easelbot-Android.apk) on your phone and open it. Android asks once whether your browser may install apps. You need Android 9 or newer.
 2. On your computer, open Easelbot, then **Share**, **My other devices**, **Connect a phone**.
 3. Scan the code with the app.
 

@@ -96,4 +96,31 @@ class WorkspaceTest {
         val zoomed=title.fetchSemanticsNode().boundsInRoot
         assertTrue("Before $after, after pinch $zoomed",zoomed.width>after.width)
     }
+
+    /** A real job had about ninety steps. Every one became a card, and the canvas shrank to a strip nobody could read. */
+    @Test fun aLongJobStaysReadableAndKeepsTheResult() {
+        val b=longJob(90)
+        val lib=library.copy(boards=listOf(b))
+        val all=lib.history(listOf(b)).filter { it.shot!=null || it.step?.paper!=null }
+        val once=all.asReversed().distinctBy { it.shot ?: it.step }.asReversed()
+        val kept=chapter(once)
+        assertEquals(7,kept.shown.size)
+        assertEquals(once.size-7,kept.more)
+        assertEquals(samplePic(9),kept.shown.last().shot)
+        assertEquals(0,chapter(all.take(4)).more)
+        var story=0
+        rule.setContent { Theme(false) { Spread(session,b,lib,{ story++ }) {} } }
+        rule.waitForIdle()
+        val title=rule.onNodeWithText("Make an F1 leaderboard").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("The title is ${title.width} wide",title.width>120)
+        rule.onNodeWithText("+${kept.more} more steps").assertIsDisplayed().performClick()
+        assertEquals(1,story)
+    }
+
+    @Test fun aLongProjectOpensOnTheNewestWork() {
+        val b=longJob(12,9)
+        rule.setContent { Theme(false) { Spread(session,b,library.copy(boards=listOf(b))) {} } }
+        rule.waitForIdle()
+        rule.onNodeWithText("Change number 8").assertIsDisplayed()
+    }
 }

@@ -24,6 +24,6 @@ try {
   const [file, k] = key(), mark = join(dirname(file), 'projects/kept.txt'); mkdirSync(dirname(mark), { recursive: true }); writeFileSync(mark, 'still here'); const t = Date.now(); await ask('/app', { do: 'install' })
   const next = await until(async () => { const v = (await ask('/state'))?.me.app; return v?.version === '9.9.9' && v }, 'the new version to open', 120000); console.log('open again:', next.version, 'after', Math.round((Date.now() - t) / 1000), 's')
   assert.equal(key()[1], k); assert.equal(readFileSync(mark, 'utf8'), 'still here'); console.log('everything is still there')
-  if (sys === 'linux') { const entry = readFileSync(join(menu, 'applications/easelbot.desktop'), 'utf8'); assert.ok(entry.includes(exe)); execFileSync('desktop-file-validate', [join(menu, 'applications/easelbot.desktop')], { stdio: 'inherit' }); console.log('it is in the app menu') }
+  if (sys === 'linux') { const entry = readFileSync(join(menu, 'applications/easelbot.desktop'), 'utf8'); assert.ok(entry.includes(exe)); execFileSync('desktop-file-validate', [join(menu, 'applications/easelbot.desktop')], { stdio: 'inherit' }); console.log('it is in the app menu'); await until(async () => execFileSync('mount', { encoding: 'utf8' }).split('\n').filter(l => l.includes('/.mount_Easel')).length < 2, 'the old version to be let go', 15000); console.log('nothing of the old version is left') }
 } catch (e) { console.error(e, '\nIt said:', said); process.exit(1) }
 process.exit(0)

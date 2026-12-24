@@ -3,12 +3,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { addToMenu } from '../desktop/menu.mjs'
-import { Updater, newer, wayOf } from '../desktop/update.mjs'
+import { Updater, clean, newer, wayOf } from '../desktop/update.mjs'
 
 test('versions are compared as numbers', () => { for (const [a, b, is] of [['0.10.0', '0.9.9', true], ['1.0.0', '0.99.99', true], ['0.2.0', '0.2.0', false], ['0.2.1', '0.3.0', false]]) assert.equal(newer(a, b), is, a + ' ' + b) })
 const skip = process.platform === 'win32' && 'Uses Linux and Mac paths'
@@ -53,6 +53,16 @@ test('a swap that can not be prepared changes nothing and may be tried again', {
 test('a release needs every app', t => {
   const d = mkdtempSync(join(tmpdir(), 'easelbot-latest-')); t.after(() => rmSync(d, { recursive: true, force: true })); writeFileSync(join(d, 'Easelbot-Linux.AppImage'), 'x'); const go = (...more) => execFileSync(process.execPath, [new URL('../desktop/latest.mjs', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), d, '1.0.0', ...more], { stdio: 'pipe' })
   go(); assert.equal(JSON.parse(readFileSync(join(d, 'latest.json'), 'utf8')).version, '1.0.0'); assert.throws(() => go('all'), /Easelbot-Mac-x64\.dmg/)
+})
+test('an app that is already in the menu through another tool does not appear twice', { skip }, t => {
+  const d = mkdtempSync(join(tmpdir(), 'easelbot-menu-')), icon = join(d, 'i.png'), note = join(d, 'note'), share = join(d, 'share'), apps = join(share, 'applications'); writeFileSync(icon, 'picture'); mkdirSync(apps, { recursive: true }); t.after(() => rmSync(d, { recursive: true, force: true }))
+  writeFileSync(join(apps, 'appimage-easelbot.desktop'), '[Desktop Entry]\nName=Easelbot\nExec="/home/me/Applications/Easelbot.AppImage" %U\n'); addToMenu({ image: '/home/me/Applications/Easelbot.AppImage', icon, note, share }); assert.ok(!existsSync(join(apps, 'easelbot.desktop')))
+  addToMenu({ image: '/home/me/Downloads/Easelbot.AppImage', icon, note, share }); assert.ok(existsSync(join(apps, 'easelbot.desktop')), 'that one is not listed yet')
+})
+test('the new version starts without the files the old one had open', { skip: process.platform !== 'linux' && 'Only Linux keeps the old one mounted' }, async t => {
+  const d = mkdtempSync(join(tmpdir(), 'easelbot-files-')), at = join(d, 'my $app.AppImage'), out = join(d, 'open'); writeFileSync(at, `#!/bin/sh\nls /proc/$$/fd > '${out}.part'; mv '${out}.part' '${out}'\n`); chmodSync(at, 0o755)
+  const fds = Array.from({ length: 9 }, () => openSync(at, 'r')); t.after(() => { fds.forEach(closeSync); rmSync(d, { recursive: true, force: true }) }); spawn('/bin/sh', ['-c', clean, 'easelbot-update', at], { stdio: ['ignore', 'ignore', 'inherit', ...fds] }) // more than a plain sh can count
+  for (let i = 0; i < 100 && !existsSync(out); i++) await new Promise(r => setTimeout(r, 50)); assert.deepEqual(readFileSync(out, 'utf8').trim().split('\n').filter(n => Number(n) > 2 && ![10, 255].includes(Number(n))), [], 'a shell keeps its own script open as 10 or 255')
 })
 test('the Linux app puts itself in the app menu once, and leaves other entries alone', { skip }, t => {
   const d = mkdtempSync(join(tmpdir(), 'easelbot-menu-')), icon = join(d, 'i.png'), note = join(d, 'note'), share = join(d, 'share'), entry = join(share, 'applications/easelbot.desktop'), read = () => readFileSync(entry, 'utf8'); writeFileSync(icon, 'picture'); t.after(() => rmSync(d, { recursive: true, force: true }))

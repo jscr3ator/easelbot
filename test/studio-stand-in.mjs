@@ -102,7 +102,7 @@ export async function studio(t, { frame = false, size = [1440, 900], dark = fals
   page.on('pageerror', e => errors.push(e.message))
   await page.goto(app)
   const preview = page.frameLocator(frame ? 'iframe' : 'iframe[title="Page preview"]')
-  await preview.locator('h1').first().waitFor()
+  await preview.locator('h1').first().waitFor({ timeout: 20000 })
   if (!frame) await preview.locator('easelbot-outline').waitFor({ state: 'attached' })
   return Object.assign(state, { page, preview, app, url })
 }

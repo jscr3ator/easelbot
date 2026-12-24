@@ -690,15 +690,17 @@ addEventListener('offline', () => { sock?.close(); toast('Offline. Your draft st
 /** Someone else’s canvas in your own Easelbot: it comes over the internet, so it freezes too when nobody is there. */
 let idle
 async function listen() {
-  for (let told = false; ;) {
+  let told = false, late = 0; const lost = () => { if (told || idle?.asleep || !navigator.onLine) return; toast('Lost the connection. Trying again…'); told = true }
+  for (;;) {
     if (idle?.asleep) await idle.asleep
     if (!navigator.onLine) await new Promise(done => addEventListener('online', done, { once: true }))
     const ok = await new Promise(done => {
       let ready = false, last = Date.now(); const w = sock = new WebSocket(`ws://${location.host}/live`), beat = setInterval(() => { if (Date.now() - last > 50000) w.close() }, 10000)
-      w.onopen = () => w.send(JSON.stringify({ key: store.access || '' })); w.onmessage = async e => { last = Date.now(); const m = JSON.parse(e.data); if (m.type !== 'hi') idle?.heard(); if (m.type === 'revoked') return done('revoked'); if (m.type !== 'ready') return news(m); ready = true; watch(active); const same = stamp && m.at === stamp; if (!same) await load().then(draw, () => {}); stamp = null }; w.onclose = () => { clearInterval(beat); done(ready) }
+      w.onopen = () => w.send(JSON.stringify({ key: store.access || '' })); w.onmessage = async e => { last = Date.now(); const m = JSON.parse(e.data); if (m.type !== 'hi') idle?.heard(); if (m.type === 'revoked') return done('revoked'); if (m.type !== 'ready') return news(m); ready = true; clearTimeout(late); late = 0; told = false; watch(active); const same = stamp && m.at === stamp; if (!same) await load().then(draw, () => {}); stamp = null }; w.onclose = () => { clearInterval(beat); done(ready) }
     }); termNow?.hear({ fail: 'The connection was lost, so this stopped.' })
     if (ok === 'revoked') return closed()
-    if (ok) { told = false; await new Promise(r => setTimeout(r, 800)); continue } if (await api('GET', '/state').then(() => false, e => /signed in/.test(e.message))) { closed(); return } if (!told) { toast('Lost the connection. Trying again…'); told = true } await new Promise(r => setTimeout(r, 1200))
+    late ||= setTimeout(lost, 3000) // a moment without it is nothing to worry anyone about
+    if (ok) { await new Promise(r => setTimeout(r, 800)); continue } if (await api('GET', '/state').then(() => false, e => /signed in/.test(e.message))) { closed(); return } lost(); await new Promise(r => setTimeout(r, 1200))
   }
 }
 /* ---------- setup, changes and quick search ---------- */

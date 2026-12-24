@@ -54,10 +54,10 @@ export class Remote {
     const l = this.turns ??= { now: 0, first: [], later: [] }, slow = path.startsWith('/shots/'); if (l.now >= (slow ? 10 : 40)) await new Promise(ok => (slow ? l.later : l.first).push(ok)); else l.now++
     try { return await this.put(method, path, headers, body) } finally { const next = l.first.shift() || (l.now <= 10 && l.later.shift()); next ? next() : l.now-- }
   }
-  async put(method, path, headers = {}, body) { await this.line.ready; if (this.line.dead) throw new Error('The connection was lost.'); const id = ++this.n; return new Promise((ok, no) => { if (!this.open.size) this.last = Date.now(); this.open.set(id, { ok, no, parts: [] }); if (!this.look) { this.look = setInterval(() => this.awake(), 5000); this.look.unref?.() } this.line.say(ASK, id, JSON.stringify({ method, path, headers }), false); this.line.say(ASK_BODY, id, body) }) }
+  async put(method, path, headers = {}, body) { await this.line.ready; if (this.line.dead) throw new Error('The connection was lost.'); const id = ++this.n; return new Promise((ok, no) => { if (!this.open.size) this.last = Date.now(); this.open.set(id, { ok, no, parts: [] }); if (!this.look) { this.look = setInterval(() => this.awake(), 4000); this.look.unref?.() } this.line.say(ASK, id, JSON.stringify({ method, path, headers }), false); this.line.say(ASK_BODY, id, body) }) }
   /** The relay keeps a line open while the other computer sleeps. So when an answer takes long, that computer is asked for a sign of life, and without one the line is closed. Work that really takes long is left alone. */
   awake() {
-    if (!this.open.size) { clearInterval(this.look); this.look = null; return } const now = Date.now(); if (now - this.last < 20000) return
+    if (!this.open.size) { clearInterval(this.look); this.look = null; return } const now = Date.now(); if (now - this.last < 10000) return
     if (!this.asked) { this.asked = now; this.put('GET', '/api/awake').catch(() => {}) } else if (now - this.asked > 12000) this.line.stop('The other computer does not answer.')
   }
   tell(text) { this.line.say(TELL, 0, text) }

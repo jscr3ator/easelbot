@@ -61,7 +61,7 @@ export async function flow(t, { count = 0, terminal = false, more = {}, line = f
   const board = async (check = () => true) => until(async () => (await state()).boards.find(check), String(check))
   const send = async text => { await p.fill('#text', text); await p.click('#send'); await p.waitForSelector('#title:visible') }
   const shot = async (name, page = p) => { if (process.env.FLOW_SHOTS) { await page.evaluate(() => document.fonts.ready); await page.screenshot({ path: 'data/flow/' + name + '.png', animations: 'disabled' }) } }
-  return { get base() { return base }, get key() { return key }, home, p, calls, state, board, send, shot, visit, stop, start: restart, errors, prompts: () => calls().filter(c => c.method === 'turn/start').map(c => c.params.input[0].text) }
+  return { get base() { return base }, get key() { return key }, get pid() { return child.pid }, home, p, calls, state, board, send, shot, visit, stop, start: restart, errors, prompts: () => calls().filter(c => c.method === 'turn/start').map(c => c.params.input[0].text) }
 }
 /** Opens a menu and presses something in it, also when it sits one step further, under “Save or send” or “More”. */
 export const pick = async (p, button, label) => {

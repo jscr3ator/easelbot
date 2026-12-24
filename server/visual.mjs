@@ -35,7 +35,7 @@ function fromData(d, name = '', deep = 0) {
   if (Array.isArray(d) && d.length && d.length < 7 && deep < 3 && d.every(isObj) && d.some(x => Object.values(x).some(lists))) return d.flatMap(x => { const v = Object.values(x).find(lists) || x, as = value(v.title ?? v.name ?? v.uri ?? v.url ?? v.query ?? '').replace(/^\w+:\/\//, ''); return fromData(Object.fromEntries(Object.entries(v).filter(([, y]) => Array.isArray(y))), as, deep + 1).map(p => ({ ...p, title: as ? label(as) : p.title })) }) // several answers in one
   if (Array.isArray(d)) { if (!d.length) return [{ is: 'none', text: name ? `No ${label(name).toLowerCase()} found` : 'Nothing found' }]; if (d.every(isObj)) return [rowsOf(d, name && label(name))]; return [{ is: 'list', title: name && label(name), items: d.slice(0, 20).map(x => cap(value(x), 200)), more: Math.max(0, d.length - 20) }] }
   if (!isObj(d)) return d === null || d === undefined || d === '' ? [] : words(String(d))
-  const keys = Object.keys(d); if (keys.length === 1 && typeof d[keys[0]] === 'object' && deep < 3) return fromData(d[keys[0]], /^(data|result|results|items|response|value|content|output)$/i.test(keys[0]) ? name : keys[0], deep + 1); if (keys.length === 1 && typeof d[keys[0]] === 'string') return words(d[keys[0]])
+  const keys = Object.keys(d); if (keys.length === 1 && /^(error|err)$/i.test(keys[0])) return []; if (keys.length === 1 && typeof d[keys[0]] === 'object' && deep < 3) return fromData(d[keys[0]], /^(data|result|results|items|response|value|content|output)$/i.test(keys[0]) ? name : keys[0], deep + 1); if (keys.length === 1 && typeof d[keys[0]] === 'string') return words(d[keys[0]])
   const many = keys.filter(k => Array.isArray(d[k]) && d[k].length && d[k].every(isObj)), prose = keys.filter(k => typeof d[k] === 'string' && d[k].length > 240), plain = keys.filter(k => !many.includes(k) && !prose.includes(k) && !dull.test(k) && value(d[k]) !== '')
   const nums = plain.filter(k => typeof d[k] === 'number'); if (!many.length && !prose.length && nums.length === plain.length && nums.length > 3 && nums.length <= 16 && Math.max(...nums.map(k => Math.abs(d[k]))) < 200 * (Math.min(...nums.map(k => Math.abs(d[k]))) || 1)) return [{ is: 'chart', title: name && label(name), name: name ? label(name) : 'Amount', style: 'bar', labels: nums.map(k => cap(label(k), 24)), values: nums.map(k => d[k]) }]
   const main = plain.find(k => nameKey.test(k) && typeof d[k] === 'string'), link = plain.find(k => web(d[k])), facts = plain.filter(k => k !== main && k !== link).slice(0, 12).map(k => [label(k), cap(value(d[k]), 160)]), out = []
@@ -51,6 +51,13 @@ function words(t) {
   const tb = tableIn(t); if (tb) return [...prose(t.slice(0, tb.at)), tb.part, ...prose(t.slice(tb.at + tb.len))]; return prose(t)
 }
 const prose = t => t.trim() ? [{ is: 'doc', text: cap(t.trim(), 5000) }] : []
+/** An agent looking up which tools it has, or being told that one did not work, is its own business: nothing for the canvas. */
+const inner = x => /^tools\.[\w$.[\]"'-]+/.test(String(x || ''))
+const people = p => {
+  if (p.is === 'links') { const items = p.items.filter(i => !inner(i.title)); return items.length ? { ...p, items } : null }
+  if (p.is === 'list') { const items = p.items.filter(i => !inner(i)); return items.length ? { ...p, items } : null } if (p.is === 'table') { const keep = p.rows.map(r => !r.some(inner)); return keep.some(Boolean) ? { ...p, rows: p.rows.filter((_, i) => keep[i]), ...(p.links && { links: p.links.filter((_, i) => keep[i]) }) } : null }
+  return p.is === 'facts' && (inner(p.title) || (p.rows.length === 1 && /^error$/i.test(p.rows[0][0]))) ? null : p
+}
 /** Everything an app sent back, as parts to draw. Pictures come out as data for the caller to keep. */
 export function visual(content = [], structured) {
   const pics = [], parts = [], say = []; for (const c of (Array.isArray(content) ? content : []).slice(0, 40)) {
@@ -59,7 +66,7 @@ export function visual(content = [], structured) {
     else { const t = c?.text ?? c?.resource?.text; if (typeof t === 'string' && t.trim()) say.push(t) }
   }
   if (isObj(structured) && Object.keys(structured).length) parts.unshift(...fromData(structured)); else for (const t of say.slice(0, 6)) parts.push(...words(t)); if (!parts.length && !pics.length) for (const t of say) parts.push(...words(t))
-  return { pics, parts: parts.filter((p, i) => p.is !== 'none' || (parts.length === 1 && !pics.length)).slice(0, 6) }
+  return { pics, parts: parts.map(people).filter(Boolean).filter(p => p.is !== 'none' || (parts.length === 1 && !pics.length)).slice(0, 6) }
 }
 /** What was asked of the app, as short pairs. */
 export const inputs = (i = {}) => Object.entries(i).filter(([k, v]) => !dull.test(k) && value(v) !== '' && !(typeof v === 'string' && v.length > 400)).slice(0, 5).map(([k, v]) => [label(k), cap(value(v), 90)])

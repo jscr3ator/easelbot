@@ -1,0 +1,59 @@
+.vw-map { container-type:inline-size; background:var(--bg) }
+.vw-map .panes { display:flex; height:100% }
+.vw-map .workspace { flex:1; display:flex; flex-direction:column; min-height:0 }
+.vw-map .controls { display:flex; order:1; align-self:flex-end; margin:4px 12px 12px 0; align-items:center; background:var(--panel); padding:3px; border-radius:12px; box-shadow:var(--shadow) }
+.vw-map .controls span { text-align:center; width:56px; color:var(--soft); font-size:14px }
+.vw-map button { display:grid; place-items:center; min-width:36px; min-height:36px; padding:0 10px; border-radius:9px }
+.vw-map button:hover { background:var(--hover) }
+.vw-map .surface { flex:1; position:relative; overflow:clip; cursor:grab; user-select:none; touch-action:none; outline-offset:-4px }
+.vw-map .surface:active { cursor:grabbing }
+.vw-map .world { position:absolute; top:0; left:0; width:0; height:0; transform-origin:0 0 }
+.vw-map .world > svg { width:1px; height:1px; overflow:visible; position:absolute; pointer-events:none; fill:none; stroke:light-dark(#adbabb,#525b60); stroke-width:1.6 }
+.vw-map .related { stroke:var(--ink); stroke-dasharray:5 5; stroke-width:2 }
+.vw-map .world > :is(div,button) { box-sizing:border-box; position:absolute; transform:translate(-50%,-50%); text-align:center; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.vw-map .project { width:188px; height:60px; padding:17px 13px; background:var(--ink); color:var(--panel); border-radius:18px; font-size:17px; box-shadow:var(--shadow) }
+.vw-map .part { width:116px; height:40px; background:var(--panel); color:var(--soft); padding:9px; border-radius:24px }
+.vw-map .world .file { display:grid; grid-template-columns:1fr 34px; gap:2px 8px; width:222px; height:66px; text-align:left; justify-items:stretch; padding:10px 12px; background:var(--panel); border-radius:12px; border:1px solid var(--line); touch-action:none }
+.vw-map .file strong,.vw-map .file span { overflow:hidden; text-overflow:ellipsis; font-weight:600 }
+.vw-map .file span { font-size:14px; font-weight:400; color:var(--soft) }
+.vw-map .file b { grid-area:1/2/3/3; font-size:14px; text-align:center; background:var(--hover); line-height:34px; border-radius:50% }
+.vw-map .file:is(:hover,[aria-pressed=true]) { border-color:var(--ink); box-shadow:var(--shadow) }
+.vw-map .world .busy { overflow:visible }
+.vw-map .busy::after { content:""; position:absolute; inset:-3px; border:2px solid var(--pencil); border-radius:14px; pointer-events:none }
+.vw-map p { text-align:center; color:var(--soft); margin:16px }
+.vw-map aside { width:clamp(290px,29%,420px); overflow:auto; background:var(--panel); padding:18px; overflow-wrap:anywhere; border-left:1px solid var(--line) }
+.vw-map header { display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:18px }
+.vw-map aside > div,.vw-map li span { color:var(--soft); font-size:14px }
+.vw-map aside > button { margin:16px 0 22px; background:var(--ink); color:var(--panel); font-weight:600; min-height:40px; width:100% }
+.vw-map aside > button:hover { opacity:.85; background:var(--ink) }
+.vw-map ol { margin:0; padding:0 0 0 23px }
+.vw-map li { margin-bottom:20px; padding-left:5px }
+.vw-map li::marker { color:var(--soft); font-size:14px }
+.vw-map li button { padding:0; margin-top:8px }
+.vw-map li img { width:100%; border-radius:8px; max-height:200px; object-fit:cover; object-position:top }
+@container (max-width:720px) {
+  .vw-map .panes { flex-direction:column }
+  .vw-map aside { height:47%; width:100%; border-left:0; border-top:1px solid var(--line) }
+}
+
+.vw-map .surface.upright { overflow:auto; cursor:auto; touch-action:auto; padding:14px; scroll-padding:8px }
+.vw-map .upright .world { position:relative; width:auto; height:auto; transform:none!important; display:grid; gap:8px }
+.vw-map .upright .world > svg { display:none }
+.vw-map .upright .world > :is(div,button) { position:relative; inset:auto!important; transform:none; height:auto; text-align:left; white-space:normal; overflow:visible; overflow-wrap:anywhere }
+.vw-map .upright .project { width:100%; padding:12px 16px; border-radius:13px }
+.vw-map .upright .part { background:none; padding:7px 0 0 26px; width:auto; font-size:16px }
+.vw-map .upright .world .file { margin-left:26px; width:calc(100% - 26px); touch-action:auto; font-size:16px; padding:9px 12px }
+.vw-map .upright :is(.part,.file)::before { content:""; position:absolute; left:-17px; top:-10px; bottom:-1px; border-left:1px solid light-dark(#a3b9b6,#54716e) }
+.vw-map .upright .part::before { left:10px; top:-8px; bottom:0 }
+.vw-map .upright .file:last-child::before { bottom:50% }
+.vw-map .upright .file strong::before { content:""; position:absolute; left:-17px; top:50%; width:16px; border-top:1px solid light-dark(#a3b9b6,#54716e) }
+.vw-map .upright .world .connected { background:var(--hover); border-color:var(--ink) }
+.vw-map .upright .world [aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--ink) }
+.vw-map .file b{display:grid;place-items:center;background:none}
+.vw-map .upright .world .project,.vw-map li span{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.vw-map li .af{display:inline-block;vertical-align:middle;margin-right:6px}
+.vw-map .file strong,.vw-map .file span{line-height:20px}
+.vw-map .upright .file span,.vw-map .upright .file strong{white-space:nowrap}
+.vw-map .world .busy::after{border:1px solid var(--ink)}
+.vw-map .world .file{border-radius:16px}
+.vw-map header{align-items:flex-start}

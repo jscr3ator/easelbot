@@ -1,0 +1,37 @@
+// How things move here. Everything starts from where it was touched, settles like something with weight, and never makes you wait.
+export const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches
+/** A real spring, written down as a curve the browser can run by itself. `give` is how far it goes past the end. */
+export function spring(give = .12) {
+  const z = Math.max(.35, 1 - give * 2.6), w = 7.2 / z, d = w * Math.sqrt(Math.max(1e-6, 1 - z * z)), out = []
+  for (let i = 0; i <= 40; i++) { const t = i / 40, e = Math.exp(-z * w * t); out.push(i === 40 ? 1 : +(1 - e * (Math.cos(d * t) + z * w / d * Math.sin(d * t))).toFixed(4)) } return `linear(${out.join(',')})`
+}
+const can = globalThis.CSS?.supports?.('transition-timing-function', 'linear(0,1)'), of = give => can ? spring(give) : 'cubic-bezier(.2,.9,.25,1)'
+export const soft = of(.02), lively = of(.14), out = 'cubic-bezier(.2,.8,.25,1)'
+const run = (n, frames, o) => { if (!n?.animate || calm() && !o.plain) return null; const a = n.animate(calm() ? [{ opacity: 0 }, { opacity: 1 }] : frames, { duration: 320, easing: soft, fill: 'backwards', ...o }); a.finished.catch(() => {}); return a }
+/** Opens a panel out of the thing that was pressed. */
+export function grow(n, at) {
+  const r = n.getBoundingClientRect(), a = at?.getBoundingClientRect?.() || at, x = a ? (a.left ?? a.x) + (a.width || 0) / 2 - r.left : r.width / 2, y = a ? (a.top ?? a.y) + (a.height || 0) / 2 - r.top : 0
+  n.style.transformOrigin = `${Math.max(0, Math.min(r.width, x))}px ${Math.max(-20, Math.min(r.height + 20, y))}px`; run(n, [{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, offset: .35 }, { opacity: 1, transform: 'none' }], { duration: 340, easing: lively })
+}
+/** Leaves a picture of the thing behind that fades away, so the real one can be gone at once. */
+export function ghost(n, frames = [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.96)' }], o = {}) {
+  if (calm() || !n?.isConnected) return; const r = n.getBoundingClientRect(); if (!r.width || !r.height) return; const g = n.cloneNode(true); g.setAttribute('aria-hidden', 'true'); g.inert = true; for (const x of g.querySelectorAll('[name]')) x.removeAttribute('name')
+  Object.assign(g.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: 0, pointerEvents: 'none', zIndex: 90, translate: 'none', right: 'auto', bottom: 'auto', ...o.style }); document.body.append(g)
+  const a = g.animate(frames, { duration: 150, easing: 'ease-out', fill: 'forwards', ...o.time }); const end = () => g.remove(); a.finished.then(end, end); setTimeout(end, 1600)
+}
+/** Things arrive one after the other, quickly, and only the ones you can see. */
+export const arrive = (list, { step = 28, rise = 12, most = 14, wait = 0 } = {}) => { [...list].slice(0, most).forEach((n, i) => run(n, [{ opacity: 0, transform: `translateY(${rise}px)` }, { opacity: 1, transform: 'none' }], { duration: 420, delay: wait + i * step })) }
+/** Makes a change, and lets everything glide from where it was to where it is now. */
+export function flip(list, change, { fresh = true, time = 420 } = {}) {
+  if (calm()) return change(); const was = new Map([...list()].map(n => [n.dataset?.key || n, n.getBoundingClientRect()])), back = change()
+  for (const n of list()) { const a = was.get(n.dataset?.key || n), b = n.getBoundingClientRect(); if (!a) { if (fresh) run(n, [{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 300 }); continue } const x = a.left - b.left, y = a.top - b.top; if (Math.abs(x) + Math.abs(y) > 1) run(n, [{ transform: `translate(${x}px,${y}px)` }, { transform: 'none' }], { duration: time }) } return back
+}
+/** One thing that is at a new place, such as the message box: it travels there. */
+export function travel(n, from, time = 520) { const to = n.getBoundingClientRect(); if (!from?.width || !to.width) return; run(n, [{ transform: `translate(${from.left + from.width / 2 - to.left - to.width / 2}px,${from.top - to.top}px) scaleX(${from.width / to.width})` }, { transform: 'none' }], { duration: time }) }
+export const pulse = n => run(n, [{ transform: 'none' }, { transform: 'scale(1.16)', offset: .35 }, { transform: 'none' }], { duration: 380, easing: 'ease-out' })
+export const rise = (n, y = 14, time = 420) => run(n, [{ opacity: 0, transform: `translateY(${y}px)` }, { opacity: 1, transform: 'none' }], { duration: time })
+export const roll = n => run(n, [{ opacity: 0, transform: 'translateY(.55em)' }, { opacity: 1, transform: 'none' }], { duration: 260 })
+/** New words roll in where the old ones were. */
+export function say(n, words) { if (n.textContent === words) return; n.textContent = words; roll(n) }
+/** A box that got taller or shorter: it opens and closes instead of jumping. */
+export const glide = (n, from) => { const to = n.offsetHeight; if (from && Math.abs(to - from) > 3) run(n, [{ height: from + 'px', overflow: 'hidden' }, { height: to + 'px', overflow: 'hidden' }], { duration: 300 }) }

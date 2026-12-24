@@ -1,0 +1,90 @@
+# Builds the apps on Windows, Mac and Linux, tries each finished app, and puts them under Releases as a draft.
+name: Apps
+on:
+  workflow_dispatch:
+    inputs:
+      systems: { description: 'Which systems', type: choice, options: [all, windows, linux, mac], default: all }
+      only: { description: 'Only run these tests, build nothing (for example team named)', type: string, default: '' }
+      release: { description: 'Put them under Releases', type: boolean, default: false }
+permissions: { contents: read }
+concurrency: { group: "apps-${{ inputs.systems }}", cancel-in-progress: false }
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs: { list: '${{ steps.l.outputs.list }}' }
+    steps:
+      - id: l
+        env: { WHICH: '${{ inputs.systems }}' }
+        run: |
+          node -e 'const all={windows:{name:"windows",os:"windows-latest",exe:"out/win-unpacked/Easelbot.exe"},linux:{name:"linux",os:"ubuntu-latest",exe:"out/linux-unpacked/easelbot"},mac:{name:"mac",os:"macos-latest",exe:"out/mac-arm64/Easelbot.app/Contents/MacOS/Easelbot"}},w=process.env.WHICH;console.log("list="+JSON.stringify(w==="all"?Object.values(all):[all[w]]))' >> "$GITHUB_OUTPUT"
+  app:
+    if: inputs.only == ''
+    needs: plan
+    strategy: { fail-fast: false, matrix: { sys: '${{ fromJSON(needs.plan.outputs.list) }}' } }
+    name: '${{ matrix.sys.name }}'
+    runs-on: '${{ matrix.sys.os }}'
+    timeout-minutes: 20
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
+        working-directory: desktop
+      - run: npm run build
+        working-directory: desktop
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - name: Try the finished app
+        working-directory: desktop
+        env: { EXE: '${{ matrix.sys.exe }}' }
+        run: if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node check.mjs "$EXE"; else node check.mjs "$EXE"; fi
+      - if: always()
+        run: ls -la desktop/out || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'check-${{ matrix.sys.name }}', path: desktop/out/check, retention-days: 5, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'app-${{ matrix.sys.name }}', path: "desktop/out/Easelbot-*.exe\ndesktop/out/Easelbot-*.dmg\ndesktop/out/Easelbot-*.AppImage\ndesktop/out/Easelbot-*.deb", retention-days: 5, compression-level: 0 }
+  tests:
+    needs: plan
+    strategy: { fail-fast: false, matrix: { sys: '${{ fromJSON(needs.plan.outputs.list) }}' } }
+    name: 'tests ${{ matrix.sys.name }}'
+    runs-on: '${{ matrix.sys.os }}'
+    timeout-minutes: 15
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Tests that need no screen
+        timeout-minutes: 12
+        env: { ONLY: '${{ inputs.only }}' }
+        run: |
+          if [ -n "$ONLY" ]; then list=""; for n in $ONLY; do list="$list test/${n//[^a-z-]/}.test.mjs"; done; else list=$(grep -LE "/usr/bin|/bin/sh|symlinkSync|flow\(" test/*.test.mjs); fi
+          node --test --test-concurrency=2 --test-timeout=240000 --test-force-exit $list > tests.txt 2>&1 && ok=0 || ok=1
+          grep -E "^# (pass|fail|cancelled)" tests.txt || true
+          grep -A14 "^not ok" tests.txt | grep -E "^not ok|location:|error:|expected:|actual:" | head -90 || true
+          exit $ok
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'tests-${{ matrix.sys.name }}', path: tests.txt, retention-days: 5, if-no-files-found: ignore }
+  release:
+    if: inputs.release && inputs.systems == 'all' && inputs.only == ''
+    needs: [app, tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: app-*, path: files, merge-multiple: true }
+      - env: { GH_TOKEN: '${{ github.token }}', SHA: '${{ github.sha }}' }
+        run: |
+          v="v$(node -p 'require("./package.json").version')"; ls -la files; (cd files && sha256sum * > SHA256SUMS.txt)
+          gh release create "$v" files/* --draft --target "$SHA" --title "Easelbot ${v#v}" --notes-file desktop/notes.md

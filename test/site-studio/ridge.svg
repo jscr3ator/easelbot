@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 560">
+<defs>
+ <path id="fir" d="M0 0l-7 34 4-1-12 28 7-2-13 30 9-1-18 35 13-5-19 35 31-7v29h10v-29l30 7-18-35 11 4-16-34 9 2-14-31 8 2L4 31 7 33Z"/>
+ <g id="grove"><use href="#fir" transform="translate(3 12) scale(.34)"/><use href="#fir" transform="translate(25 0) scale(.45)"/><use href="#fir" transform="translate(47 12) scale(.35)"/><use href="#fir" transform="translate(61 5) scale(.45)"/></g>
+</defs>
+<path fill="#f7d5a0" d="M0 0h600v560H0z"/>
+<circle cx="396" cy="156" r="95" fill="#f67b47"/>
+<path fill="#ffebbd" d="M0 87q52 4 59-7 32-39 86-3 10 11 46 8l60 10H0zm328 50 88-8q24 2 34-6 22-23 49-4 32 16 101 5v13z"/>
+<path fill="#bb9b7c" d="M0 236 118 134 226 246 264 213 322 251 425 190 449 204 568 88 600 106V400H0Z"/>
+<path fill="#677d70" d="M-8 238 52 184 112 196 221 99 246 129 262 133 340 211 365 207 432 266 504 187 600 158V410H0Z"/>
+<path fill="#ffebbd" d="M112 196 221 99 246 129 262 133 310 181 266 155 277 177 230 141 211 176 217 142 181 179 180 161Z"/>
+<path fill="#41695c" d="M0 127 69 177 120 201 193 261 271 288 329 328 406 265 474 242 600 161V450H0Z"/>
+<path fill="#214f43" d="M0 202Q85 227 177 300L278 345 600 222V480H0Z"/>
+<path fill="#c6c875" d="M0 355Q105 295 264 334T600 267V560H0Z"/>
+<path fill="#f9dfaa" d="M177 318Q411 337 329 359T367 384C580 391 489 434 366 443S207 486 414 560H57C-70 417 436 432 432 410S215 400 302 359Q366 344 177 318Z"/>
+<g fill="#275646"><use href="#grove" transform="translate(389 278) scale(.9)"/><use href="#grove" transform="translate(445 253)"/><use href="#grove" transform="translate(501 199) scale(1.6)"/><use href="#grove" transform="translate(107 307) scale(.8)"/></g>
+<path fill="#729052" d="M0 339Q96 321 250 371L98 433 0 473ZM600 298 404 352 600 377Z"/>
+<g fill="#153e33"><use href="#grove" transform="translate(34 265) scale(2.3)"/><use href="#fir" transform="translate(74 93) scale(1.95)"/><use href="#fir" transform="translate(158 208) scale(1.32)"/><use href="#fir" transform="translate(515 241) scale(1.7)"/><use href="#fir" transform="translate(586 116) scale(2.45)"/>
+<path d="M0 336Q54 384 219 424L0 527ZM600 386 320 485 600 537Z"/></g>
+<path fill="#9cae5d" d="M0 560V418L225 560Z"/>
+<path fill="#214f43" d="M600 560V431Q472 435 301 513L375 560Z"/>
+<g fill="#0f332d"><use href="#grove" transform="translate(400 415) scale(2.6)"/><path d="M600 470 310 560H600ZM0 560V480L180 560Z"/></g>
+<path d="M302 77q10-1 15 7 6-10 17-10m4 18q7-1 10 4 4-6 11-6" stroke="#153e33" fill="none" stroke-width="3"/>
+</svg>

@@ -1,0 +1,31 @@
+{
+  "name": "easelbot-desktop",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Builds the Easelbot apps for Windows, Mac and Linux",
+  "scripts": {
+    "collect": "node collect.mjs",
+    "build": "node collect.mjs && electron-builder --publish never",
+    "check": "node check.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "io.github.jscr3ator.easelbot",
+    "productName": "Easelbot",
+    "asar": false,
+    "npmRebuild": false,
+    "electronVersion": "45.8.2",
+    "electronLanguages": ["en", "en-US"],
+    "directories": { "app": "app", "output": "out", "buildResources": "build" },
+    "files": ["**/*"],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.png", "artifactName": "Easelbot-Windows.${ext}" },
+    "nsis": { "oneClick": true, "perMachine": false, "deleteAppDataOnUninstall": false },
+    "mac": { "target": [{ "target": "dmg", "arch": ["arm64", "x64"] }], "icon": "build/icon-mac.png", "category": "public.app-category.developer-tools", "identity": "-", "hardenedRuntime": false, "artifactName": "Easelbot-Mac-${arch}.${ext}" },
+    "dmg": { "title": "Easelbot" },
+    "linux": { "target": [{ "target": "AppImage", "arch": ["x64"] }, { "target": "deb", "arch": ["x64"] }], "icon": "build/icon.png", "category": "Development", "maintainer": "jscr3ator", "executableName": "easelbot", "synopsis": "A visual canvas for the AI you already use", "artifactName": "Easelbot-Linux.${ext}" }
+  }
+}

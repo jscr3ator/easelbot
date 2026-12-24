@@ -1,0 +1,66 @@
+// The same website as relay/server.mjs, for Cloudflare. A Room passes sealed bytes on, an Account keeps one locked box. Neither can read what is inside.
+import { DurableObject } from 'cloudflare:workers'
+import { Accounts } from '../accounts.mjs'
+import { BUSY, BYTES_GUEST, BYTES_HOST, Budget, LINE, MAX_COMPUTERS, MAX_EACH, MAX_PEOPLE, MOST_GUEST, MOST_HOST, OVER, PER_DAY, PER_ROOM, allowance, hallOf, place, roomOf, untilTomorrow } from '../room.mjs'
+import { box, pageRules, boxRules, plain } from '../page.mjs'
+const answer = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...plain } })
+const send = (w, v) => { try { w.send(v instanceof Uint8Array ? v : JSON.stringify(v)) } catch {} }, shut = (w, code = 1000) => { try { w.close(code) } catch {} }, spent = new WeakMap(), full = new Map()
+/** Says “that was it for today” or “full right now” in a way the other side understands, without waking anything else. */
+const done = (code = OVER) => { const { 0: theirs, 1: mine } = new WebSocketPair(); mine.accept(); mine.close(code, 'limit'); return new Response(null, { status: 101, webSocket: theirs }) }
+/** Many computers wait here, each in a room of its own, and people knock at one of them. One hall costs the same with one room or a thousand, so sharing it keeps the bill small.
+ *  It may sleep while nobody talks, so what it knows is written on the lines themselves. Every search is for one room only. */
+export class Room extends DurableObject {
+  constructor(ctx, env) { super(ctx, env); const part = (v, usual) => Math.max(1, Math.floor((Number(v) || usual) / Math.max(1, Number(env.HALLS) || 1))); this.most = { people: part(env.MAX_PEOPLE, MAX_PEOPLE), computers: part(env.MAX_COMPUTERS, MAX_COMPUTERS), each: Number(env.MAX_EACH) || MAX_EACH }; this.budget = new Budget(ctx.storage.kv, { day: Math.floor((Number(env.PER_DAY) || PER_DAY) / Math.max(1, Number(env.HALLS) || 1)), room: Number(env.PER_ROOM) || PER_ROOM }); ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"ping":1}', '{"pong":1}')) }
+  lines(kind, room) { return this.ctx.getWebSockets(kind + room).filter(w => w.readyState === 1).map(w => [w, w.deserializeAttachment()]) }
+  host(room) { return this.lines('host', room).find(([, a]) => a.ok)?.[0] }
+  /** Which of these computers are here. */
+  here(rooms) { return rooms.filter(r => this.host(r)) }
+  count(what = 'people') { return this.ctx.getWebSockets(what).filter(w => w.readyState === 1).length }
+  full(what) { return this.count(what) >= this.most[what] }
+  async fetch(q) {
+    const [, kind, room] = new URL(q.url).pathname.match(/^\/(host|v)\/([0-9a-f]{32})$/), over = this.budget.take(room, LINE); if (over) { this.end(over === 'all' ? null : room); return new Response(over, { status: 429 }) } const { 0: theirs, 1: mine } = new WebSocketPair()
+    if (kind === 'v') { const all = this.lines('guest', room), h = this.host(room); if (!h) return new Response(null, { status: 503 }); if (all.length >= this.most.each || this.full('people')) return new Response('busy', { status: 429 }); let id; do id = crypto.getRandomValues(new Uint32Array(1))[0]; while (!id || all.some(([, a]) => a.id === id)); this.ctx.acceptWebSocket(mine, ['guest' + room, room + id, 'people']); mine.serializeAttachment({ room, id }); send(h, { open: id }) }
+    else { if (!this.host(room) && this.full('computers')) return new Response('busy', { status: 429 }); const waiting = this.lines('host', room).filter(([, a]) => !a.ok).sort((x, y) => x[1].at - y[1].at); while (waiting.length > 3) shut(waiting.shift()[0]); this.ctx.acceptWebSocket(mine, ['host' + room, 'computers']); mine.serializeAttachment({ room, at: Date.now() }) }
+    return new Response(null, { status: 101, webSocket: theirs })
+  }
+  webSocketMessage(w, m) {
+    const a = w.deserializeAttachment(), { room } = a; if (m.byteLength > 70004 || m.length > 2000) return shut(w); if (!spent.has(w)) spent.set(w, a.id ? allowance(MOST_GUEST, BYTES_GUEST) : allowance(MOST_HOST, BYTES_HOST)); if (!spent.get(w)(m.byteLength)) return shut(w)
+    const over = this.budget.take(room); if (over) return this.end(over === 'all' ? null : room)
+    if (a.id) { const h = this.host(room); if (!h || typeof m === 'string') return shut(w); const b = new Uint8Array(m), x = new Uint8Array(b.length + 4); new DataView(x.buffer).setUint32(0, a.id); x.set(b, 4); return send(h, x) }
+    if (typeof m === 'string') {
+      let v; try { v = JSON.parse(m) } catch { return shut(w) }
+      if (!a.ok) { if (typeof v?.secret !== 'string' || !/^[0-9a-f]{64}$/.test(v.secret) || roomOf(v.secret) !== room) return shut(w); for (const [o] of this.lines('host', room)) if (o !== w) shut(o); for (const [g] of this.lines('guest', room)) shut(g); w.serializeAttachment({ ...a, ok: true }); return send(w, { room }) }
+      if (Number.isInteger(v?.close)) for (const g of this.ctx.getWebSockets(room + v.close)) shut(g); return
+    }
+    if (!a.ok) return shut(w); const b = new Uint8Array(m); if (b.length < 5) return; const g = this.ctx.getWebSockets(room + new DataView(m).getUint32(0))[0]; if (g) send(g, b.slice(4))
+  }
+  /** Everyone goes home until tomorrow, or only the people of one computer. */
+  end(room) { for (const w of room ? [...this.ctx.getWebSockets('host' + room), ...this.ctx.getWebSockets('guest' + room)] : this.ctx.getWebSockets()) shut(w, OVER) }
+  webSocketClose(w) { shut(w); this.left(w) }
+  webSocketError(w) { this.left(w) }
+  left(w) { const a = w.deserializeAttachment(); if (!a) return; if (a.id) { const h = this.host(a.room); if (h) send(h, { gone: a.id }) } else if (a.ok && !this.lines('host', a.room).some(([o, x]) => o !== w && x.ok)) for (const [g] of this.lines('guest', a.room)) shut(g) }
+}
+export class Account extends DurableObject {
+  async deed(what, v, from) {
+    const s = this.ctx.storage, all = new Accounts({ get: () => s.get('account'), put: (_, a) => s.put('account', a) }); all.tries = new Map((await s.get('tries')) || []); const was = JSON.stringify([...all.tries]); let out
+    try { out = [200, await all[what](v, from)] } catch (e) { if (!e.status) throw e; out = [e.status, { error: e.message }] } if (JSON.stringify([...all.tries]) !== was) { await s.put('tries', [...all.tries]); if (all.tries.size) await s.setAlarm(1000 + Math.max(...[...all.tries.values()].map(t => t.until))) } return out
+  }
+  /** Wrong tries are forgotten again, and a name that never had an account leaves nothing behind. */
+  async alarm() { const s = this.ctx.storage, left = ((await s.get('tries')) || []).filter(([, t]) => t.until > Date.now()); if (left.length) { await s.put('tries', left); await s.setAlarm(1000 + Math.max(...left.map(([, t]) => t.until))) } else if (await s.get('account')) await s.delete('tries'); else await s.deleteAll() }
+}
+export default {
+  async fetch(q, env) {
+    const u = new URL(q.url), path = u.pathname, ip = place(q.headers.get('cf-connecting-ip'))
+    const line = path.match(/^\/(host|v)\/([0-9a-f]{32})$/)
+    if (line) { if (q.headers.get('upgrade') !== 'websocket') return new Response(null, { status: 426 }); const o = q.headers.get('origin'); if (o && (line[1] === 'host' || o !== u.origin)) return new Response(null, { status: 403 }); if (!(await env.LINES.limit({ key: ip })).success) return new Response(null, { status: 429 }); const hall = hallOf(line[2], env.HALLS), closed = k => (full.get(k) || 0) > Date.now(); if (closed(hall) || closed(line[2])) return done(); const r = await env.ROOMS.getByName(hall).fetch(q); if (r.status !== 429) return r; const why = await r.text(); if (why === 'busy') return done(BUSY); if (full.size > 5000) full.clear(); full.set(why === 'all' ? hall : line[2], Date.now() + untilTomorrow()); return done() }
+    if (q.method === 'POST' && /^\/(account\/(make|open|save)|online)$/.test(path)) {
+      const from = q.headers.get('sec-fetch-site'); if (from && from !== 'same-origin') return answer({ error: 'Not from here.' }, 403); if (!(await env[path === '/account/make' ? 'NEW' : 'ASKS'].limit({ key: ip })).success) return answer({ error: 'Too many tries. Wait a minute.' }, 429)
+      if (+q.headers.get('content-length') > 1e5) return answer({ error: 'That is too large.' }, 413); const s = await q.text(); if (s.length > 1e5) return answer({ error: 'That is too large.' }, 413); let v; try { v = JSON.parse(s) } catch { return answer({ error: 'Could not read that.' }, 400) }
+      if (path === '/online') { const l = (Array.isArray(v?.rooms) ? v.rooms : []).filter(r => /^[0-9a-f]{32}$/.test(r)).slice(0, 20), halls = new Map(); for (const r of l) { const h = hallOf(r, env.HALLS); halls.set(h, [...(halls.get(h) || []), r]) } return answer({ on: (await Promise.all([...halls].map(([h, rooms]) => env.ROOMS.getByName(h).here(rooms)))).flat() }) }
+      const name = String(v?.name || '').trim().toLowerCase().slice(0, 80); if (!name) return answer({ error: 'Type your account name.' }, 400); const [status, out] = await env.ACCOUNTS.getByName(name).deed(path.slice(9), v, ip); return answer(out, status)
+    }
+    if (q.method !== 'GET' || path === '/page.html') return new Response(null, { status: 404 })
+    if (path === '/box.html') return new Response(box, { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': boxRules, ...plain } })
+    const page = path === '/' || path === '/add' || /^\/r\/[0-9a-f]{32}$/.test(path), r = await env.ASSETS.fetch(new Request(new URL(page ? '/page.html' : path, u), { headers: q.headers })), h = new Headers(r.headers); for (const [k, x] of Object.entries(plain)) h.set(k, x); if (page) { h.set('content-security-policy', pageRules(u.host, u.protocol === 'https:')); h.set('cache-control', 'no-cache') } return new Response(r.body, { status: r.status, headers: h })
+  }
+}

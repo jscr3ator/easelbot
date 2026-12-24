@@ -1,0 +1,28 @@
+{
+  "name": "easelbot",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "A visual canvas for OpenCode, Claude Code, Codex and other AI agents. Watch them work, and circle what should change.",
+  "site": "",
+  "type": "module",
+  "bin": {
+    "easelbot": "./bin/easelbot.mjs"
+  },
+  "scripts": {
+    "start": "node bin/easelbot.mjs",
+    "install-app": "node bin/easelbot.mjs install",
+    "uninstall-app": "node bin/easelbot.mjs uninstall",
+    "serve": "node server/index.mjs",
+    "pack": "node scripts/pack.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@highlightjs/cdn-assets": "11.11.1",
+    "playwright-core": "^1.66.1"
+  }
+}

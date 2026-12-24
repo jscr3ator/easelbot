@@ -1,0 +1,71 @@
+:root {
+  --pine: #153e33;
+  --fern: #56795a;
+  --moss: #b2c580;
+  --sun: #f4854d;
+  --sand: #f5e0c0;
+  --paper: #faf8ef;
+  --headings: Georgia, serif;
+  --body: Arial, sans-serif;
+  --corners: 16px;
+  --gutter: 24px;
+  --inset: 6vw;
+}
+* { box-sizing: border-box }
+html { background: var(--paper); color: var(--pine); font-family: var(--body) }
+body, figure { margin: 0 }
+a { color: inherit; text-decoration: none; display: inline-flex; min-height: 44px; align-items: center; gap: 12px }
+a:hover { text-decoration: underline }
+header, footer, .line, nav { display: flex; align-items: center; justify-content: space-between }
+header, footer { padding: 24px var(--inset) }
+nav { gap: 38px }
+.brand { font-size: 26px; font-weight: 700; letter-spacing: -1.3px; gap: 9px }
+.join, .action { border: 1px solid var(--pine); border-radius: 32px; padding: 0 22px; font-weight: 600 }
+.join span, .action span { font-size: 20px }
+.action { background-color: var(--pine); color: var(--paper); min-height: 54px; gap: 24px; padding: 0 26px }
+section { margin-inline: var(--inset); padding-block: 68px; border-top: 1px solid #153e3336 }
+#home, #club, #notes { display: grid; grid-template-columns: 1fr 1fr; gap: 5vw; align-items: center }
+#home { padding: 3vw 0 6vw; border: none; grid-template-columns: 43% 1fr; gap: 3vw }
+.intro { padding-block: 20px }
+.kicker, small { text-transform: uppercase; font-size: 13px; font-weight: bold; letter-spacing: 1.8px; display: flex; align-items: center; gap: 12px }
+.kicker:before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--sun) }
+h1, h2, h3 { font-family: var(--headings); font-weight: 400; margin: 0; letter-spacing: -.05em }
+h1 { font-size: 7.8vw; line-height: .97; margin: 26px 0 0; max-width: 4.6em; text-wrap: balance }
+h2 { font-size: clamp(38px, 4.2vw, 75px); line-height: 1.05 }
+h3 { font-size: 34px; letter-spacing: -.035em }
+p { font-size: 19px; line-height: 1.55; margin: 16px 0; max-width: 36em }
+.lead { font-size: clamp(17px, 1.62vw, 26px); margin: 26px 0 32px; max-width: 20em }
+img { display: block; width: 100%; object-fit: cover; border-radius: var(--corners) }
+figure img { aspect-ratio: 1.08 }
+.line { margin-bottom: 32px }
+.line a { font-weight: bold }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gutter) }
+.cards img { aspect-ratio: 1.65 }
+.cards p { font-size: 16px; margin-top: 6px; color: var(--fern) }
+.cards article:first-child small { font-size: 11px }
+small { margin: 24px 0 10px; font-size: 13px }
+#club { margin: 0; background: var(--moss); padding: 7vw var(--inset) }
+#club h2, #notes h2 { margin-top: 24px }
+#notes img { aspect-ratio: 1.4 }
+details { margin-top: var(--gutter); padding-bottom: 12px; border-bottom: 1px solid #153e3336 }
+summary { cursor: pointer; font-size: 20px; padding: 10px 0 }
+#join { text-align: center; background: var(--sand); border: none; border-radius: var(--corners) }
+#join p { margin: 20px auto 32px }
+@media(max-width:900px) {
+  nav { gap: 16px }
+  .brand { font-size: 22px }
+  figure img { aspect-ratio: .88 }
+}
+@media(max-width:700px) {
+  header { padding-block: 14px }
+  nav, .line a { display: none }
+  .join { padding: 0 14px }
+  section { padding-block: 42px }
+  #home, #club, #notes, .cards { grid-template-columns: 1fr; gap: 24px }
+  #home { padding: 26px 0 40px }
+  .intro { padding: 0 }
+  h1 { font-size: 16vw; margin-top: 16px }
+  .lead { margin: 16px 0 22px }
+  figure img { aspect-ratio: 1.3 }
+  footer { font-size: 14px }
+}

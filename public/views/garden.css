@@ -1,0 +1,9 @@
+.vw-garden .gd{height:100%;overflow-y:auto;overflow-x:hidden;position:relative}.vw-garden canvas{display:block;position:sticky;top:0;width:100%;pointer-events:none}
+.vw-garden .gd-f{position:relative;display:grid;margin:0 auto;box-sizing:border-box}
+.vw-garden .gd-p{position:relative;display:flex;align-items:flex-end;justify-content:center;padding:0 8px 8px;outline-offset:-6px;border-radius:18px}
+.vw-garden .gd-n{display:flex;align-items:center;gap:7px;max-width:100%;font-size:14px;line-height:18px;padding:5px 11px;border-radius:11px;background:var(--panel);box-shadow:0 0 0 1px var(--line),var(--shadow)}
+.vw-garden .gd-n b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vw-garden .gd-n b{min-width:0;flex:0 1 auto}.vw-garden .gd-n small{flex:none;font-size:14px;color:var(--soft);white-space:nowrap}.vw-garden .gd-n small:empty,.vw-garden .gd-n i{display:none}
+.vw-garden :is(.work,.needs) .gd-n i{display:block;width:8px;height:8px;border-radius:50%;background:var(--ink);flex:none}.vw-garden .needs .gd-n{box-shadow:0 0 0 2px var(--pencil)}.vw-garden .needs .gd-n i{background:var(--pencil)}
+.vw-garden .gd-p:hover .gd-n{box-shadow:0 0 0 1.500px var(--ink)}.vw-garden .gd-i{position:absolute;left:50%;bottom:44px;width:min(190px,92%);translate:-50%;opacity:0;pointer-events:none;transition:opacity .15s;border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px light-dark(#17181a1f,#ffffff24),0 14px 30px -10px #0008;z-index:2}.vw-garden .gd-p:is(:hover,:focus-visible) .gd-i:has(img){opacity:1}.vw-garden .gd-p:hover{z-index:2}
+.vw-garden .gd-i img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;object-position:top}.vw-garden .gd-l{height:100%;overflow:auto;align-content:start;display:flex;flex-wrap:wrap;gap:8px;padding:16px}
+.vw-garden .gd-l .btn{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;display:block;max-width:100%}

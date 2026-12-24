@@ -1,0 +1,8 @@
+node_modules
+data
+*.orig
+.wrangler
+desktop/app
+desktop/out
+.flow-*
+relay/cloudflare/site

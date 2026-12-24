@@ -1,0 +1,41 @@
+.vw-board { container-type:inline-size; display:flex; flex-direction:column; background:var(--bg) }
+.vw-board .lanes,.vw-board nav { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1.5cqw; padding:0 2cqw 24px; overflow:auto; align-items:start }
+.vw-board nav { display:none }
+.vw-board h2 { position:sticky; top:0; z-index:1; margin:0; padding:18px 4px 14px; background:var(--bg); display:flex; align-items:center; gap:7px; font-size:16px; font-weight:600 }
+.vw-board h2 span,.vw-board nav span { font-size:14px; font-weight:500; color:var(--soft); margin-left:auto; font-variant-numeric:tabular-nums }
+.vw-board .you.filled :is(h2,h2 span),.vw-board nav .you.filled { color:light-dark(#b03520,#ff907f) }
+.vw-board .task,.vw-board form { position:relative; display:block; width:100%; text-align:left; margin-bottom:10px; border:1px solid var(--line); border-radius:16px; background:var(--panel); padding:14px; overflow-wrap:anywhere }
+.vw-board .you .task { border-color:var(--pencil); background:var(--panel) }
+.vw-board .task:hover { border-color:var(--soft) }
+.vw-board .task span,.vw-board p { display:block; font-size:14px; color:var(--soft) }
+.vw-board .task span:first-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:7px }
+.vw-board .task strong { display:block; font-weight:600; font-size:16px; margin-bottom:8px }
+.vw-board .task img { float:right; width:30%; aspect-ratio:1.25; object-fit:cover; object-position:top; margin:2px 0 6px 10px; border-radius:7px; border:1px solid var(--line) }
+.vw-board .task .activity { clear:both; padding-top:10px; color:var(--ink) }
+.vw-board progress { display:block; margin-top:12px; width:100%; height:4px; accent-color:var(--ink) }
+.vw-board .task img:not([hidden]) ~ progress { width:calc(70% - 10px) }
+.vw-board form { display:flex; padding:4px; align-items:center }
+.vw-board input { flex:1; border:0; background:none; padding:7px; font-size:14px }
+.vw-board form button,.vw-board .more { display:grid; place-items:center; min-width:36px; min-height:36px; border-radius:9px }
+.vw-board .more { width:100%; font-weight:600 }
+.vw-board form button:hover,.vw-board .more:hover { background:var(--panel); box-shadow:var(--shadow) }
+.vw-board p { margin:0; padding:22px 8px; text-align:center; border-top:1px dashed var(--line) }
+@container (max-width:850px) {
+  .vw-board nav { display:grid; gap:2px; padding:6px 14px; align-items:stretch; flex:none }
+  .vw-board nav button { font-size:14px; border-radius:10px; padding:7px 2px; display:flex; flex-direction:column; align-items:center; justify-content:space-between }
+  .vw-board nav span { margin:3px 0 0 }
+  .vw-board nav [aria-pressed=true] { background:var(--panel); font-weight:600 }
+  .vw-board .lanes { display:block; padding:10px 14px }
+  .vw-board section:not(.chosen),.vw-board h2 { display:none }
+  .vw-board .task img { max-width:90px }
+  .vw-board .task img:not([hidden]) ~ progress { width:calc(100% - min(30%,90px) - 10px) }
+}
+
+.vw-board .lanes { scroll-padding-top:60px }
+.vw-board .task .who { display:flex; gap:7px; align-items:center }
+.vw-board .who small { font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.vw-board .af.busy .eyes { animation:none }
+.vw-board .task strong,.vw-board .activity { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden }
+.vw-board input { color:var(--ink); border-radius:10px }
+.vw-board .task .activity { padding-top:6px }
+.vw-board .af.ask{padding:0;border:0;animation:none}

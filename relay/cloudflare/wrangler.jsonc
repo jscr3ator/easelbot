@@ -1,0 +1,21 @@
+{
+  "name": "easelbot",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./site", "binding": "ASSETS", "run_worker_first": ["/", "/add", "/page.html", "/box.html", "/online", "/r/*", "/v/*", "/host/*", "/account/*"], "html_handling": "none" },
+  // How many halls the waiting computers are spread over. One is enough for the first thousands of people; use 4 or 8 when it gets very busy.
+  // PER_DAY is the most messages the whole website passes on in a day, PER_ROOM the most for one computer. At the limit it stops until midnight UTC, so the bill can not run away:
+  // 40 million a day is at most about $9 a month on top of the plan. Change the number, put it online again, done.
+  // MAX_PEOPLE may be connected from outside at the same moment, MAX_EACH of them to one computer. MAX_COMPUTERS may wait.
+  "vars": { "HALLS": "1", "MAX_PEOPLE": "1000", "MAX_EACH": "30", "MAX_COMPUTERS": "10000", "PER_DAY": "40000000", "PER_ROOM": "500000" },
+  // One question never needs more than a moment.
+  "limits": { "cpu_ms": 500 },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "ACCOUNTS", "class_name": "Account" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Account"] }],
+  "ratelimits": [
+    { "name": "LINES", "namespace_id": "4101", "simple": { "limit": 120, "period": 60 } },
+    { "name": "ASKS", "namespace_id": "4102", "simple": { "limit": 60, "period": 60 } },
+    { "name": "NEW", "namespace_id": "4103", "simple": { "limit": 5, "period": 60 } }
+  ]
+}

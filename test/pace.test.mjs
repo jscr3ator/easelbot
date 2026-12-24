@@ -1,0 +1,13 @@
+// What someone far away gets: the newest state, in few pieces, in the right order.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Pace } from '../public/pace.js'
+const wait = ms => new Promise(r => setTimeout(r, ms)), every = { state: 60, mate: 30, cast: 100 }, live = (id, n) => ({ type: 'live', id, live: { n } }), board = (id, n) => ({ type: 'board', board: { id, n } }), cast = n => ({ type: 'web', id: 'a', e: { type: 'cast', data: n } })
+const line = () => { const got = []; return { got, p: new Pace(t => got.push(JSON.parse(t)), { every }) } }, flat = l => l.flatMap(m => m.type === 'many' ? m.list : [m])
+test('the first news goes at once, then only the newest, and the last one always arrives', async () => {
+  const { got, p } = line(), from = Date.now(); for (let i = 0; i < 50; i++) { p.say(live('a', i)); p.say(board('a', i)); await wait(4) } await wait(90); const n = got.length, most = Math.max(9, (Date.now() - from) / 60 * 1.25 + 4), all = flat(got); assert.equal(all[0].live.n, 0); assert.ok(n < most, n + ' pieces for 100 pieces of news'); assert.equal(all.filter(m => m.type === 'live').at(-1).live.n, 49); assert.equal(all.filter(m => m.type === 'board').at(-1).board.n, 49)
+})
+test('something deleted never comes back, because order is kept', async () => { const { got, p } = line(); p.say(board('a', 1)); p.say(board('a', 2)); p.say({ type: 'gone', id: 'a' }); await wait(90); assert.deepEqual(flat(got).map(m => m.type), ['board', 'board', 'gone']) })
+test('two canvases, letters in a note and answers in a terminal are never mixed up or lost', async () => { const { got, p } = line(); p.say(live('a', 1)); p.say(live('a', 2)); p.say(live('b', 1)); for (let i = 0; i < 5; i++) p.say({ type: 'note', id: 'n', op: i }); assert.deepEqual(got.filter(m => m.type === 'note').map(m => m.op), [0, 1, 2, 3, 4]); await wait(90); const l = flat(got).filter(m => m.type === 'live'); assert.deepEqual([l.findLast(m => m.id === 'a').live.n, l.findLast(m => m.id === 'b').live.n], [2, 1]) })
+test('pictures keep their own slow time, also when someone points around', async () => { const { got, p } = line(), from = Date.now(); for (let i = 0; i < 60; i++) { p.say(cast(i)); p.say({ type: 'mate', id: 'x', at: [i, i] }); await wait(5) } await wait(130); const most = Math.max(6, (Date.now() - from) / 100 * 1.25 + 2), c = flat(got).filter(m => m.type === 'web'); assert.ok(c.length <= most, c.length + ' pictures'); assert.equal(c.at(-1).e.data, 59) })
+test('nothing is sent after goodbye', async () => { const { got, p } = line(); p.say(live('a', 1)); p.say(live('a', 2)); p.stop(); p.say(live('a', 3)); await wait(80); assert.equal(got.length, 1) })

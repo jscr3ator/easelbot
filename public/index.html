@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Easelbot</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css">
+</head>
+<body class="empty">
+<section id="home">
+  <header><span class="brand"><img src="/icon.svg" alt="" width="28" height="28"><b>Easelbot</b></span><span class="grow"></span><span class="who"></span><button class="btn" id="mine" hidden>My computers</button><button class="ic" id="home-menu" aria-haspopup="menu" aria-label="Menu" title="Agents, setup, sharing"></button></header>
+  <div class="hero"><h1>What are we making?</h1><p>Describe it, then watch it happen. Circle anything you don’t like.</p><div id="slot"></div><div id="starts" role="group" aria-label="Ideas to start from"></div></div>
+  <section id="joined" aria-label="Shared with you" hidden></section>
+  <section id="first" aria-label="Get started" hidden></section>
+  <div id="below"><div class="row-v"><nav id="chips" aria-label="Folders"></nav><label id="find"><span data-i="search"></span><input id="q" type="search" placeholder="Search" aria-label="Search projects" autocomplete="off"></label><button class="chip2 look" id="look-all" aria-haspopup="menu"></button></div><div id="tiles"></div><p id="none"></p></div>
+</section>
+<aside id="side" aria-label="Elements">
+  <header><b>On this canvas</b><button class="ic" id="side-close" aria-label="Hide panel" title="Hide panel"></button></header>
+  <div class="tabs" role="tablist"><button role="tab" data-pane="things">Elements</button><button role="tab" data-pane="files">Files</button></div>
+  <nav id="list"></nav>
+</aside>
+<main>
+  <div id="stage" tabindex="0" aria-label="Canvas"><div id="world"></div></div>
+  <header id="top">
+    <button class="ic solo" id="back" aria-label="All projects" title="All projects"></button>
+    <button id="title" title="Rename"></button>
+    <button class="chip2 look" id="look-one" aria-haspopup="menu"></button><button class="chip2" id="past" hidden></button><button class="chip2" id="goal-now" hidden></button><span class="grow"></span>
+    <button class="btn slim" id="keep" hidden>Keep this one</button>
+    <span class="who"></span><button class="btn slim" id="share">Share</button>
+    <button class="ic solo" id="more" aria-label="More" title="More"></button>
+  </header>
+  <div id="zoom" class="group" role="group" aria-label="Zoom"><button class="ic" id="z-out" aria-label="Zoom out" title="Zoom out"></button><button id="z-fit" title="Fit everything">100%</button><button class="ic" id="z-in" aria-label="Zoom in" title="Zoom in"></button></div>
+  <div id="above"><section id="live" aria-label="What is happening now" hidden></section><section id="team" aria-label="Agents working at the same time" hidden></section></div>
+  <div id="shadow" role="status" hidden></div>
+  <div id="dock">
+    <button id="follow" type="button" hidden></button>
+    <div id="offers" aria-live="polite" hidden></div>
+    <div id="answer" hidden></div>
+    <div id="heard" aria-live="polite" hidden></div>
+    <section id="player" aria-live="polite" hidden></section>
+    <div id="typing" aria-live="polite" hidden></div>
+    <div id="bring" hidden></div>
+    <form id="composer">
+      <div id="hint" role="listbox" aria-label="Things to mention" hidden></div>
+      <div id="gave" hidden></div>
+      <textarea id="text" maxlength="20000" rows="1" placeholder="Describe what you want" aria-label="Message"></textarea>
+      <div class="row">
+        <button type="button" class="ic" id="plus" aria-haspopup="menu" aria-label="Add files and choices" title="Add files and choices"></button><input type="file" id="picker" multiple hidden>
+        <div id="opts"></div>
+        <span class="grow"></span>
+        <button type="button" class="pick" id="whose" aria-haspopup="dialog" hidden></button>
+        <button type="button" class="pick" id="who" aria-haspopup="dialog"></button>
+        <button id="send" aria-label="Send" title="Send"></button>
+      </div>
+    </form>
+  </div>
+  <div class="group" id="tools" role="toolbar" aria-label="Tools" aria-orientation="vertical">
+    <button class="ic" data-mode="hand" title="Move around (V)" aria-label="Move around"></button><button class="ic" data-mode="draw" title="Circle something to change (C)" aria-label="Circle something to change"></button><button class="ic" data-mode="note" title="Sticky note (N)" aria-label="Sticky note"></button><button class="ic" data-mode="talk" title="Comment (M)" aria-label="Comment"></button>
+    <hr><button class="ic" id="t-undo" title="Undo the last request" aria-label="Undo the last request"></button><button class="ic" id="t-redo" title="Bring it back" aria-label="Bring it back"></button><button class="ic" id="t-more" aria-haspopup="menu" title="More tools" aria-label="More tools"></button>
+  </div>
+  <div id="look" role="dialog" aria-modal="true" aria-label="Picture" hidden></div>
+  <aside id="view" aria-label="Viewer" hidden><header><div id="view-t"></div><button class="ic" id="view-x" aria-label="Close" title="Close"></button></header><div id="view-b"></div></aside>
+</main>
+<div id="sheet" role="dialog" aria-modal="true" hidden></div>
+<div id="toast" role="status"></div>
+<div id="pop" role="dialog" hidden></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

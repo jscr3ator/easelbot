@@ -1,0 +1,34 @@
+#!/usr/bin/env node
+// A pretend AI program that speaks the Agent Client Protocol. It follows a fixed script, so following along can be checked for free.
+import { createInterface } from 'node:readline'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+const pace = Number(process.env.FAKE_PACE || 10), rest = (n = 1) => new Promise(r => setTimeout(r, pace * n)), send = o => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n'), wait = new Map(); let n = 0, sid = 0, cwd = '', stopped = false, prompts = 0, model = 'small'
+if (process.env.FAKE_SIGNED_OUT) model = 'none'
+const news = update => send({ method: 'session/update', params: { sessionId: 's' + sid, update } }), ask = (method, params) => new Promise(r => { wait.set('q' + ++n, r); send({ id: 'q' + n, method, params }) }), words = (sessionUpdate, text) => news({ sessionUpdate, content: { type: 'text', text } })
+async function tool(o, content, ms = 3) { const toolCallId = 't' + ++n; news({ sessionUpdate: 'tool_call', toolCallId, status: 'pending', ...o }); await rest(ms); news({ sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', content }) }
+const say = t => [{ type: 'content', content: { type: 'text', text: typeof t === 'string' ? t : JSON.stringify(t) } }]
+async function write(path, newText, oldText) { mkdirSync(dirname(join(cwd, path)), { recursive: true }); const diff = [{ type: 'diff', path: join(cwd, path), oldText: oldText ?? null, newText }]; const toolCallId = 't' + ++n; news({ sessionUpdate: 'tool_call', toolCallId, kind: 'edit', title: 'Write ' + path, status: 'pending', content: diff, locations: [{ path: join(cwd, path) }] }); await rest(2); writeFileSync(join(cwd, path), newText); news({ sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', content: diff }) }
+const page = (h, more = '') => `<!doctype html><meta name="viewport" content="width=device-width"><style>body{margin:0;font:18px/1.5 Georgia;background:#f3ede2;color:#33261b}header{padding:90px 60px;background:#c4633f;color:#fff}h1{font-size:64px;margin:0}section{padding:50px 60px;display:grid;grid-template-columns:repeat(3,1fr);gap:20px}div{background:#fff;padding:30px;border-radius:14px}</style><header><h1>${h}</h1><p>Hand thrown in small batches.</p></header>${more}`
+const plan = i => news({ sessionUpdate: 'plan', entries: ['Look up the newest orders', 'Write the page', 'Add the best sellers', 'Check that it works'].map((content, k) => ({ content, priority: 'medium', status: k < i ? 'completed' : k === i ? 'in_progress' : 'pending' })) })
+async function work(text) {
+  prompts++; stopped = false; words('agent_thought_chunk', 'I should look at the newest orders before writing the page. '); await rest(3)
+  if (/just talk/i.test(text)) { words('agent_message_chunk', 'A mug is a cup with a handle.'); return 'end_turn' }
+  if (/wait for me/i.test(text)) { words('agent_message_chunk', 'Waiting.'); while (!stopped) await rest(1); return 'cancelled' }
+  if (/delete the old/i.test(text)) { const a = await ask('session/request_permission', { sessionId: 's' + sid, toolCall: { toolCallId: 'del', kind: 'execute', title: 'rm -rf ~/old', rawInput: { command: 'rm -rf ~/old' } }, options: [{ optionId: 'y', name: 'Yes', kind: 'allow_once' }, { optionId: 'n', name: 'No', kind: 'reject_once' }] }); words('agent_message_chunk', 'Answer: ' + (a?.outcome?.optionId || a?.outcome?.outcome)); return 'end_turn' }
+  if (/bolder/i.test(text)) { words('agent_message_chunk', 'I will make the title bigger.'); await rest(3); await write('index.html', page('Clay & Co. BIG', '<section><div>Mug</div><div>Vase</div><div>Bowl</div></section>'), 'x'); await rest(12); words('agent_message_chunk', 'The title is bigger now.'); return 'end_turn' }
+  plan(0); words('agent_message_chunk', 'First I look up your newest orders.'); await rest(2)
+  await tool({ title: 'clay-shop: list_orders', kind: 'other', rawInput: { limit: 5 } }, say({ orders: [['1042', 'Clay mug', 'Shipped', 28], ['1043', 'Blue vase', 'Waiting', 74], ['1044', 'Tea set', 'Late', 132]].map(([id, item, status, total]) => ({ id, item, status, total, url: 'https://example.com/' + id })) }), 8); await rest(6)
+  await tool({ title: 'clay-shop: sales_by_month', kind: 'other', rawInput: { year: 2026 } }, say({ months: [['Sep', 2950], ['Oct', 2700], ['Nov', 4310], ['Dec', 5240]].map(([month, sales]) => ({ month, sales })) }), 6); await rest(6)
+  plan(1); words('agent_message_chunk', 'Now I write the page.'); await rest(2); await write('index.html', page('Clay & Co.')); await rest(14)
+  plan(2); await write('index.html', page('Clay & Co.', '<section><div>Mug</div><div>Vase</div><div>Bowl</div></section>'), page('Clay & Co.')); await rest(14)
+  plan(3); await tool({ title: 'node check.js', kind: 'execute', rawInput: { command: 'node check.js' } }, say('ok 1\n# pass 3\n# fail 0'), 4); plan(4); await rest(3)
+  news({ sessionUpdate: 'usage_update', used: 4000, size: 20000 }); words('agent_message_chunk', 'Your shop page is ready.\n\n| Best seller | Sold |\n|---|---|\n| Clay mug | 12 |\n| Tea set | 7 |\n\nThe tea set order is **late**.'); return 'end_turn'
+}
+createInterface({ input: process.stdin }).on('line', async l => {
+  const m = JSON.parse(l), ok = result => send({ id: m.id, result }); if (!m.method) { wait.get(m.id)?.(m.result); return void wait.delete(m.id) }
+  if (m.method === 'initialize') return ok({ protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: { image: true }, mcpCapabilities: { http: !process.env.FAKE_NO_HTTP } }, authMethods: [] })
+  if (/^session\/(new|load|resume)$/.test(m.method)) { if (model === 'none') return send({ id: m.id, error: { code: -32000, message: 'Authentication required' } }); cwd = m.params.cwd; if (m.method === 'session/new') sid = Date.now(); else { sid = m.params.sessionId.slice(1); words('agent_message_chunk', 'OLD WORDS') } if (process.env.FAKE_LOG) writeFileSync(process.env.FAKE_LOG, JSON.stringify(m.params)); return ok({ ...(m.method === 'session/new' && { sessionId: 's' + sid }), configOptions: [{ id: 'model', category: 'model', type: 'select', name: 'Model', currentValue: model, options: [{ value: 'small', name: 'Small' }, { value: 'large', name: 'Large' }] }] }) }
+  if (m.method === 'session/set_config_option') { model = m.params.value; return ok({ configOptions: [] }) } if (m.method === 'session/cancel') { stopped = true; return }
+  if (m.method === 'session/prompt') { const text = m.params.prompt.map(p => p.text || '').join('\n'); if (process.env.FAKE_SAID) writeFileSync(process.env.FAKE_SAID, text); return ok({ stopReason: await work(text.split('</how_this_app_works>').at(-1)) }) } send({ id: m.id, error: { code: -32601, message: 'Unknown' } })
+}); process.stdin.on('end', () => process.exit())

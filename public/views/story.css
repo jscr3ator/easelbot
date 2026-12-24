@@ -1,0 +1,45 @@
+.vw-story{container-type:size;background:var(--panel)}
+.vw-story .theater{height:100%;overflow:auto}
+.vw-story .film{margin:auto;max-width:1200px;height:100%;min-height:490px;padding:clamp(10px,2cqw,28px);display:flex;flex-direction:column;gap:8px}
+.vw-story .screen{flex:1;min-height:160px;background:var(--bg);border-radius:12px;overflow:hidden;position:relative;display:grid;place-items:center;color:var(--soft)}
+.vw-story img{width:100%;height:100%;display:block;object-fit:contain}
+.vw-story .screen img{position:absolute;inset:0}
+.vw-story img.page,.vw-story .strip img{object-fit:cover;object-position:top}
+.vw-story .caption{height:clamp(104px,18cqh,148px);flex:none;text-align:center;padding:6px 0;display:flex;flex-direction:column;gap:5px}
+.vw-story .chapter{color:var(--soft);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:none}
+.vw-story .sentence{font-size:clamp(19px,2.5cqw,30px);font-weight:550;line-height:1.24;text-wrap:pretty;overflow:auto;overflow-wrap:anywhere}
+.vw-story .controls,.vw-story button{display:flex;gap:6px;justify-content:center;align-items:center}
+.vw-story .controls{position:relative;min-height:44px}
+.vw-story .controls>span{position:absolute;right:0;color:var(--soft);font-variant-numeric:tabular-nums}
+.vw-story button{min-height:40px;min-width:40px;border-radius:24px}
+.vw-story button:hover:enabled{background:var(--hover)}
+.vw-story button:disabled{opacity:.35;cursor:default}
+.vw-story .controls button:last-child{position:absolute;left:0;padding:0 8px;text-decoration:underline}
+.vw-story .play{background:var(--ink);color:var(--panel);width:184px;font-weight:600}
+.vw-story .play:hover:enabled{background:var(--soft)}
+.vw-story .pause{width:11px;height:14px;border-inline:4px solid currentColor}
+.vw-story input{margin:0;width:100%;min-height:36px;accent-color:var(--ink);cursor:pointer}
+.vw-story .strip{position:relative;display:flex;gap:6px;overflow:auto;padding:4px;min-height:64px;flex:none}
+.vw-story .strip button{flex:1;border-radius:6px;overflow:hidden;background:var(--bg);height:54px}
+.vw-story .strip [aria-current]{outline:2px solid var(--ink);outline-offset:1px}
+.vw-story .strip button:focus-visible{outline:3px solid var(--pencil)}
+@container (max-width:590px){
+.vw-story .controls{padding-bottom:40px;min-height:80px}
+.vw-story .controls button:last-child,.vw-story .controls>span{bottom:0;line-height:40px;font-size:14px}
+}
+.vw-story .screen .sheet{width:min(720px,100%);height:100%;padding:22px 26px}
+.vw-story .strip{justify-content:safe center}.vw-story .strip button{flex:0 0 86px}
+.vw-story .context,.vw-story .author{display:flex;align-items:center;justify-content:center;gap:8px}
+.vw-story .context{flex:none}
+.vw-story .context .chapter,.vw-story .author{flex:0 1 auto}
+.vw-story .author{max-width:50%;gap:6px}
+.vw-story .author b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.vw-story .sentence{font-size:clamp(18px,2cqw,24px)}
+.vw-story .screen{grid-template-rows:minmax(0,1fr)}
+.vw-story .empty .caption{display:none}
+.vw-story .empty .screen{background:none;font-size:16px}
+.vw-story .strip button{border-radius:10px}
+.vw-story .film.empty{min-height:0;padding:0}
+.vw-story .empty .screen{min-height:0;align-items:start;padding:40px 20px}
+.vw-story .screen img.page{width:auto;max-width:100%;margin:0 auto;aspect-ratio:16/10;border-radius:12px}.vw-story .screen:has(img.page){background:none}
+.vw-story .caption{height:clamp(76px,14cqh,132px)}

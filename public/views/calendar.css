@@ -1,0 +1,46 @@
+.vw-calendar{display:flex;flex-direction:column;background:var(--panel);container-type:inline-size;padding:0 clamp(6px,2%,32px) 8px}
+.vw-calendar header,.vw-calendar .day-head{display:flex;align-items:center;gap:4px;padding:7px 0;flex:none}
+.vw-calendar strong{margin-right:auto;font-size:clamp(16px,2.4cqw,20px);overflow-wrap:anywhere}
+.vw-calendar button{min-height:38px;min-width:38px;padding:6px;display:grid;place-items:center;border-radius:8px}
+.vw-calendar button:hover:enabled{background:var(--hover)}
+.vw-calendar button:disabled{opacity:.35;cursor:default}
+.vw-calendar .spread{display:flex;flex:1;min-height:0;gap:16px}
+.vw-calendar .months{flex:1;overflow:auto;container-type:inline-size;display:flex;flex-direction:column}
+.vw-calendar .week,.vw-calendar .dates{display:grid;grid-template-columns:repeat(7,1fr)}
+.vw-calendar .week{position:sticky;top:0;z-index:1;flex:none;background:var(--panel);color:var(--soft);text-align:center;line-height:32px;font-size:14px}
+.vw-calendar .dates{flex:1 0 0px;min-height:0;grid-auto-rows:minmax(64px,1fr);padding:0 1px 1px 0}
+.vw-calendar .dates button{position:relative;border:1px solid var(--line);margin:0 -1px -1px 0;border-radius:0;min-width:0;min-height:0;align-items:start;padding:2px;color:var(--soft);outline-offset:-3px;scroll-margin-top:32px}
+.vw-calendar .dates b{display:grid;place-items:center;width:24px;height:24px;font-weight:500;border-radius:50%}
+.vw-calendar .dates .worked{color:var(--ink);background:var(--hover)}
+.vw-calendar .worked b{font-weight:700}
+.vw-calendar [aria-current=date] b{background:var(--ink);color:var(--panel)}
+.vw-calendar .dates [aria-pressed=true]::after{content:'';position:absolute;inset:0;border:2px solid var(--pencil);pointer-events:none}
+.vw-calendar .photos{display:flex;width:100%;gap:4px;justify-content:center}
+.vw-calendar img{flex:1;max-width:100%;object-fit:cover;object-position:top;border-radius:4px}
+.vw-calendar .worked .photos{position:absolute;inset:27px 3px 3px;width:auto;background:var(--hover);border-radius:4px}
+.vw-calendar .dates img{width:100%;height:100%}
+.vw-calendar .worked .total{position:absolute;bottom:5px;left:50%;transform:translateX(-50%);width:max-content;white-space:nowrap;font-size:14px;font-weight:600;color:var(--panel);background:var(--ink);padding:1px 5px;border-radius:4px}
+.vw-calendar p{color:var(--soft);font-size:14px;text-align:center;margin:4px}
+.vw-calendar section{width:clamp(260px,30%,420px);overflow:auto;padding:0 6px}
+.vw-calendar .day-head{position:sticky;top:0;background:var(--panel)}
+.vw-calendar section strong{font-size:16px}
+.vw-calendar section button:not(.day-head button){width:100%;text-align:left;justify-items:start;gap:8px;overflow-wrap:anywhere;padding:12px 6px;border-top:1px solid var(--line)}
+.vw-calendar section img{height:100px}
+.vw-calendar section span{color:var(--soft)}
+@container (max-width:720px){
+.vw-calendar .spread{flex-direction:column;gap:6px}
+.vw-calendar section{width:100%;max-height:30%;border-top:1px solid var(--line)}
+.vw-calendar .day-head{padding:1px 0}
+.vw-calendar section strong{font-size:14px}
+}
+@container (max-width:750px){
+.vw-calendar .total span{display:none}
+}
+.vw-calendar section{scroll-padding-top:62px}
+.vw-calendar section button :is(b,span){display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.vw-calendar section button .photos:empty{display:none}
+.vw-calendar section img{width:0}
+.vw-calendar button{border-radius:10px}
+.vw-calendar .day-head{z-index:1}
+.vw-calendar .dates button:focus-visible{z-index:1}
+.vw-calendar .worked .total{max-width:100%}

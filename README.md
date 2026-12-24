@@ -2,7 +2,7 @@
 
 <img src="public/icon.svg" width="64" alt="">
 
-### Easelbot
+### [Easelbot](https://easelbot.com)
 
 See what your AI is making, while it makes it.
 

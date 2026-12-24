@@ -41,13 +41,21 @@ jobs:
         working-directory: desktop
         env: { EXE: '${{ matrix.sys.exe }}' }
         run: if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node check.mjs "$EXE"; else node check.mjs "$EXE"; fi
+      # As on a new Ubuntu: installed from the package, with everything Ubuntu forbids still forbidden.
+      - if: matrix.sys.name == 'linux'
+        name: Install the package and try it
+        working-directory: desktop
+        env: { INSTALLED: '1' }
+        run: |
+          sysctl kernel.apparmor_restrict_unprivileged_userns || true; sudo apt-get update -qq; sudo apt-get install -y -qq ./out/Easelbot-Linux.deb desktop-file-utils > /dev/null
+          xvfb-run -a node check.mjs /opt/Easelbot/easelbot
       # A pretend next version, so the finished app can really update itself to it.
       - name: Update the finished app
         working-directory: desktop
         timeout-minutes: 9
         env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
         run: |
-          case "$RUNNER_OS" in Windows) kind="--win nsis";; macOS) kind="--mac dmg --arm64";; *) kind="--linux AppImage"; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0;; esac
+          case "$RUNNER_OS" in Windows) kind="--win nsis";; macOS) kind="--mac dmg --arm64";; *) kind="--linux AppImage";; esac
           npx electron-builder $kind --publish never -c.extraMetadata.version=9.9.9 -c.directories.output=next && node latest.mjs next 9.9.9
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node update-check.mjs; else node update-check.mjs; fi
       - if: always()
@@ -95,5 +103,5 @@ jobs:
         with: { pattern: app-*, path: files, merge-multiple: true }
       - env: { GH_TOKEN: '${{ github.token }}', SHA: '${{ github.sha }}' }
         run: |
-          v="v$(node -p 'require("./package.json").version')"; node desktop/latest.mjs files "${v#v}"; ls -la files; (cd files && sha256sum Easelbot-* > SHA256SUMS.txt)
+          v="v$(node -p 'require("./package.json").version')"; node desktop/latest.mjs files "${v#v}" all; ls -la files; (cd files && sha256sum Easelbot-* > SHA256SUMS.txt)
           gh release create "$v" files/* --draft --target "$SHA" --title "Easelbot ${v#v}" --notes-file desktop/notes.md

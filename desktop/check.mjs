@@ -14,7 +14,9 @@ mkdirSync(shots, { recursive: true }); mkdirSync(join(bin, 'node_modules/codex')
 const agent = join(bin, 'node_modules/codex/codex.mjs'); writeFileSync(agent, '#!/usr/bin/env node\n' + readFileSync(join(here, '../test/flow-agent.mjs'), 'utf8')); chmodSync(agent, 0o755)
 if (win) { writeFileSync(join(bin, 'codex.cmd'), '@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\nSET "_prog=node"\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\codex\\codex.mjs" %*\r\n'); writeFileSync(join(bin, 'codex'), '#!/bin/sh\n') }
 else { writeFileSync(join(bin, 'codex'), `#!/bin/sh\nexec node "${agent}" "$@"\n`); chmodSync(join(bin, 'codex'), 0o755) }
-const app = await _electron.launch({ executablePath: exe, args: ['--user-data-dir=' + user, ...(process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : [])], env: { ...process.env, PATH: bin + delimiter + process.env.PATH, EASELBOT_TEST: '1', EASELBOT_BROWSER: 'own', EASELBOT_NO_GPU: '1', EASELBOT_NO_SANDBOX: process.platform === 'linux' && process.env.CI ? '1' : '' }, timeout: 60000 })
+// Loose files may not use the sandbox on the build computer. The installed package has to work with it, as on anyone's Ubuntu.
+const loose = process.platform === 'linux' && process.env.CI && !process.env.INSTALLED
+const app = await _electron.launch({ executablePath: exe, args: ['--user-data-dir=' + user, ...(loose ? ['--no-sandbox'] : [])], env: { ...process.env, PATH: bin + delimiter + process.env.PATH, EASELBOT_TEST: '1', EASELBOT_BROWSER: 'own', EASELBOT_NO_GPU: '1', EASELBOT_NO_SANDBOX: loose ? '1' : '' }, timeout: 60000 })
 let p; try {
   p = await app.firstWindow(); p.setDefaultTimeout(30000); const errors = []; p.on('pageerror', e => errors.push(e.message))
   await p.waitForURL(/^http:\/\/localhost:\d+\//, { timeout: 60000 }); const port = Number(new URL(p.url()).port)

@@ -184,7 +184,7 @@ Guests can never answer the AI's permission questions, open Setup, use a termina
 
 The apps are built by `.github/workflows/apps.yml`: on GitHub open **Actions, Apps, Run workflow**. Each finished app is opened and tried on its own system first, and the release stays a draft until you publish it. The app itself is `desktop/main.mjs`, a window around the same server.
 
-`npm run pack` makes `easelbot-<version>.tar.gz`. On a Linux computer with Node 22 or newer, unpack it and run `sh install.sh`. It needs no administrator rights, adds Easelbot to the app menu, and keeps projects in `~/.local/share/easelbot/data`, so installing a newer version leaves them alone. Pictures need Chrome or Chromium, and going back needs Git; the first page says so if one is missing.
+`npm run pack` makes `easelbot-<version>.tar.gz`. On a Linux computer with Node 22 or newer, unpack it and run `sh install.sh`. It needs no administrator rights, adds Easelbot to the app menu, and keeps projects in `~/.local/share/easelbot/data`, so installing a newer version leaves them alone. It takes pictures with the browser that is there, or fetches a small one of its own. Going back needs Git; the first page says so if it is missing.
 
 ## On your phone or another computer
 

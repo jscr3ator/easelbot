@@ -39,8 +39,8 @@ export class Claude {
     return where('claude')
   }
   /** Is it here, is someone signed in, and on which plan. Names and addresses are left out on purpose. */
-  async state(fresh) {
-    if (!fresh && this.known && Date.now() - this.known.at < 60000) return this.known
+  state(fresh) { if (!fresh && this.known && Date.now() - this.known.at < 60000) return Promise.resolve(this.known); return this.asking ??= this.look().finally(() => { this.asking = null }) }
+  async look() {
     const bin = this.path(); if (!bin) return { installed: false }
     const s = await new Promise(r => ask(bin, ['auth', 'status'], { env: cleanEnv(), timeout: 10000 }, (e, out) => { try { r(JSON.parse(out)) } catch { r({}) } }))
     const plan = String(s.subscriptionType || ''); this.known = { at: Date.now(), installed: true, signedIn: !!s.loggedIn, plan: plan && plan[0].toUpperCase() + plan.slice(1), models: s.loggedIn ? await this.models(bin) : [] }; if (this.known.signedIn) this.known.models = [...this.known.models, ...this.others().filter(o => !this.known.models.some(m => m.id === o.id))]; return this.known

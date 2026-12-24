@@ -260,7 +260,7 @@ export class Boards {
   /** A picture of the newest version with its popup open, after a save. What the agent is trying out itself stays as it is. */
   async shootExtension(b) {
     const w = this.exts?.get(b.id); if (w && !w.closed && !b.extOld) return this.extensionShot(b, w); if (!extensionBrowser()) return
-    const n = new ExtensionWindow({ dir: b.dir }); b.extOld = false
+    const n = new ExtensionWindow({ dir: b.dir, send: null }); b.extOld = false
     try { await n.open(b.extPages || []); if (n.ready) await n.press(); await this.extensionShot(b, n) } catch (e) { b.extOld = true; if (b.status !== 'working') throw e } finally { await n.close() } // half-written files are normal while it builds
   }
   /** The person's own clicks and typing on the canvas. */
@@ -323,7 +323,7 @@ export class Boards {
     } catch (e) { console.error('Could not show a picture:', e.message) }
   }
   dropPictures(c) { for (const s of [c.shot, ...(c.seen || []).map(x => x.shot)]) if (s) this.dropShot(s) }
-  view(b) { return { ...b, by: this.programs?.of(b.model?.providerID)?.name || 'OpenCode', offers: b.offers?.map(({ give, ...o }) => o), items: b.items?.map(x => x.panel?.html ? { ...x, panel: { ...x.panel, html: undefined } } : x), live: this.live.get(b.id) || null, needsDev: !b.previewURL && !!devScript(b.dir) && !stillPage(b.dir), tracked: tracked(b.dir) } }
+  view(b) { return { ...b, by: this.programs?.of(b.model?.providerID)?.name || 'OpenCode', offers: b.offers?.map(({ give, ...o }) => o), items: b.items?.map(x => x.panel?.html ? { ...x, panel: { ...x.panel, html: undefined } } : x), live: this.live.get(b.id) || null, needsDev: !b.previewURL && !!devScript(b.dir) && !stillPage(b.dir) } }
   /** Someone else's AI works here right now, so nobody can start something on top of it. */
   free(b) { const why = this.mates?.busy(b) || this.team?.shut(b); if (why) throw bad(why, 409) }
   all() { return [...this.boards.values()].filter(b => !b.hidden).map(b => this.view(b)) }
@@ -359,11 +359,12 @@ export class Boards {
       // OpenCode notices changed files through Git, so a new project starts as a repository.
       await startHistory(dir).catch(() => {})
     }
-    const { data: s } = await this.oc.call('POST', '/api/session', { location: { directory: dir }, ...(model && { model }) })
+    const undone = () => { if (fresh && readdirSync(dir).every(f => f === '.git')) rmSync(dir, { recursive: true, force: true, maxRetries: 9, retryDelay: 100 }) } // a start that failed leaves nothing behind
+    const { data: s } = await this.oc.call('POST', '/api/session', { location: { directory: dir }, ...(model && { model }) }).catch(e => { undone(); throw e })
     const b = { id: id(), sessionID: s.id, title: this.programs?.of(model?.providerID) ? shortName(text) : text.split('\n')[0].slice(0, 60), dir, model: model || null, think: levelLike(think) ? think : 'low', mode: mode === 'plan' ? 'plan' : 'make', folder: folder || null, pinned: false, plan: 3, items: [], trust: ['careful', 'free'].includes(trust) ? trust : 'normal', ...(group && { group }), ...(from && { from }), ...(hidden && { hidden }), ...(helps && { helps }), view: /\b(phone|mobile|iphone|android)[- ]?(style |sized? )?(app|screen|game|site|page)\b|\b(app|page|game) for (my |a |the )?(phone|iphone|android)/i.test(text) ? 'phone' : 'desktop', previewURL: null, created: Date.now(), updated: Date.now(), status: 'idle', turns: [], frames: [], notes: [], asks: [] }
     this.boards.set(b.id, b); this.bySession.set(s.id, b.id)
     try { await this.prompt(b.id, text, creationText(this.own(b), model, extra), attached, { goal, skills, agent, team, who: group ? undefined : who, look }); return b } catch (e) {
-      await this.remove(b.id).catch(() => {}); if (fresh && readdirSync(dir).every(f => f === '.git')) rmSync(dir, { recursive: true, force: true, maxRetries: 9, retryDelay: 100 }); throw e // a start that failed leaves nothing behind
+      await this.remove(b.id).catch(() => {}); undone(); throw e
     }
   }
   /** What a model is called, for people. */
@@ -535,13 +536,15 @@ export class Boards {
   /** One small change to a note that several people may be typing in. */
   typeNote(i, iid, ver, op) {
     const b = this.boards.get(i), it = b?.items?.find(x => x.id === iid); if (!it || it.panel || it.shot || it.talk) return null; const all = this.typing ??= new Map(); let s = all.get(iid); if (!s || s.text !== it.text) { s = new Shared(it.text, it.ver || 0); all.set(iid, s) }
-    const done = s.take(ver, op); if (!done) return { reset: { text: s.text, ver: s.ver } }; it.text = s.text; it.ver = s.ver; clearTimeout(it.id && this.typed?.get(iid)); (this.typed ??= new Map()).set(iid, setTimeout(() => this.touch(b), 700)); return { ver: s.ver, op: done }
+    const done = s.take(ver, op); if (!done) return { reset: { text: s.text, ver: s.ver } }; it.text = s.text; it.ver = s.ver; clearTimeout(it.id && this.typed?.get(iid)); (this.typed ??= new Map()).set(iid, setTimeout(() => { this.typed.delete(iid); this.touch(b) }, 700)); return { ver: s.ver, op: done }
   }
   patchItem(i, iid, p, by) {
     const b = this.get(i), it = b.items?.find(x => x.id === iid); if (!it) throw bad('That note is gone.', 404)
     if (it.talk) { if (p.say !== undefined) { if (it.talk.length >= 100) throw bad('This thread is full.'); it.talk.push({ id: id(), by, at: Date.now(), text: str(p.say, 2000, 'The comment') }); it.done = false } if (typeof p.done === 'boolean') it.done = p.done && by; p.text = undefined } if (it.panel) { const l = it.panel.items?.[p.tick]; if (l) l.done = !!p.done; p.text = undefined } if (Number.isFinite(p.x) && Number.isFinite(p.y)) { it.x = Math.round(p.x); it.y = Math.round(p.y) } if (typeof p.text === 'string' && !it.shot) { it.text = p.text.slice(0, 4000); it.ver = (it.ver || 0) + 1 } this.touch(b)
   }
-  dropItem(i, iid) { const b = this.get(i), it = b.items?.find(x => x.id === iid); if (!it) return; b.items = b.items.filter(x => x !== it); if (it.shot) this.dropShot(it.shot); this.touch(b) }
+  dropItem(i, iid) { const b = this.get(i), it = b.items?.find(x => x.id === iid); if (!it) return; b.items = b.items.filter(x => x !== it); this.forget(iid); if (it.shot) this.dropShot(it.shot); this.touch(b) }
+  /** The letters of a note that is gone. */
+  forget(iid) { clearTimeout(this.typed?.get(iid)); this.typed?.delete(iid); this.typing?.delete(iid) }
 
   /** Everything the agent can use in this project, for the person to look through. */
   async find(i, q) { const b = this.get(i), { data } = await this.oc.call('GET', '/api/fs/find?' + new URLSearchParams({ 'location[directory]': b.dir, query: String(q).slice(0, 200), type: 'file', limit: '8' })); return data.map(x => x.path) }
@@ -578,7 +581,7 @@ export class Boards {
     for (const c of b.turns.flatMap(t => [...(t.trail || []), ...(t.sites || [])])) this.dropPictures(c)
     for (const p of [...(b.items || []), ...b.turns.flatMap(t => [...(t.gave || []), ...(t.added || []).flatMap(a => a.gave || [])])]) { if (p.shot) this.dropShot(p.shot); this.uploads.drop(p.file) }
     for (const f of b.frames) for (const shot of this.shotsOf(f)) for (const x of ['.png', '.json']) rmSync(join(this.home, 'shots', shot + x), { force: true })
-    this.boards.delete(i); this.bySession.delete(b.sessionID); this.live.delete(i); this.save(); this.emit({ type: 'gone', id: i }) // the project folder itself is never deleted
+    for (const x of b.items || []) this.forget(x.id); this.boards.delete(i); this.bySession.delete(b.sessionID); this.live.delete(i); this.save(); this.emit({ type: 'gone', id: i }) // the project folder itself is never deleted
   }
   setFolders(list) {
     if (!Array.isArray(list) || list.length > 200) throw bad('Those folders could not be read.')
@@ -605,8 +608,9 @@ export class Boards {
   }
   dropAsk(b, ask) { b.asks = b.asks.filter(a => a.id !== ask); this.touch(b) }
 
-  /** One picture at a time per board; asking again while busy means one more afterwards. */
+  /** One picture at a time per board; asking again while busy means one more afterwards. While Easelbot's own browser is still being fetched the work goes on, and the picture follows. */
   capture(b) {
+    if (!b.app && this.needBrowser?.()) { this.unseen.add(b.id); return Promise.resolve() }
     const s = this.shots.get(b.id)
     if (s) { s.next ??= s.now.then(() => this.capture(b)); return s.next }
     const job = {}; this.shots.set(b.id, job)
@@ -654,6 +658,9 @@ export class Boards {
     const { data } = await this.oc.call('GET', '/api/session/active')
     for (const b of this.boards.values()) if (b.status === 'working' && !data[b.sessionID] && !this.mates?.runs.has(b.id)) { const t = b.turns.at(-1); if (t?.own?.state === 'run') t.own.state = 'none'; this.finish(b, 'done') }
   }
+  unseen = new Set()
+  /** The browser arrived, or could not be fetched. */
+  browserHere(problem) { for (const i of [...this.unseen]) { const b = this.boards.get(i); if (!b) { this.unseen.delete(i); continue } if (problem) { b.shotError = problem; this.touch(b) } else { this.unseen.delete(i); b.shotError = null; this.capture(b) } } }
   async finish(b, how, error) {
     const run = this.live.get(b.id), seen = b.notes.filter(n => n.status === 'seen')
     const before = new Map(seen.map(n => [n, n.seenShot ?? null]))

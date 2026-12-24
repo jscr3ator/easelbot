@@ -43,8 +43,9 @@ export class Host extends Line {
 }
 /** Questions and answers over a caller's line, shaped like fetch, plus one live connection. */
 export class Remote {
-  constructor(line) { this.line = line; this.n = 0; this.open = new Map(); this.news = null; line.on = (...a) => this.hear(...a); const end = line.end; line.end = why => { for (const x of this.open.values()) x.no(new Error('The connection was lost.')); this.open.clear(); this.gone?.(); end?.(why) } }
+  constructor(line) { this.line = line; this.n = 0; this.open = new Map(); this.news = null; this.last = Date.now(); line.on = (...a) => this.hear(...a); const end = line.end; line.end = why => { clearInterval(this.look); this.look = null; for (const x of this.open.values()) x.no(new Error('The connection was lost.')); this.open.clear(); this.gone?.(); end?.(why) } }
   hear(kind, id, last, b) {
+    this.last = Date.now(); this.asked = 0
     if (kind === NEWS) { (this.part ??= []).push(b.slice()); if (!last) return; const t = td.decode(join(...this.part)); this.part = null; return void this.news?.(t) } if (kind === CLOSE) return void this.gone?.()
     const x = this.open.get(id); if (!x) return; if (kind === SAY) { x.head = JSON.parse(td.decode(b)); return } if (kind !== SAY_BODY) return; x.parts.push(b.slice()); if (last) { this.open.delete(id); x.ok({ status: x.head?.status || 500, headers: x.head?.headers || {}, body: join(...x.parts) }) }
   }
@@ -53,7 +54,12 @@ export class Remote {
     const l = this.turns ??= { now: 0, first: [], later: [] }, slow = path.startsWith('/shots/'); if (l.now >= (slow ? 10 : 40)) await new Promise(ok => (slow ? l.later : l.first).push(ok)); else l.now++
     try { return await this.put(method, path, headers, body) } finally { const next = l.first.shift() || (l.now <= 10 && l.later.shift()); next ? next() : l.now-- }
   }
-  async put(method, path, headers = {}, body) { await this.line.ready; if (this.line.dead) throw new Error('The connection was lost.'); const id = ++this.n; return new Promise((ok, no) => { this.open.set(id, { ok, no, parts: [] }); this.line.say(ASK, id, JSON.stringify({ method, path, headers }), false); this.line.say(ASK_BODY, id, body) }) }
+  async put(method, path, headers = {}, body) { await this.line.ready; if (this.line.dead) throw new Error('The connection was lost.'); const id = ++this.n; return new Promise((ok, no) => { if (!this.open.size) this.last = Date.now(); this.open.set(id, { ok, no, parts: [] }); if (!this.look) { this.look = setInterval(() => this.awake(), 5000); this.look.unref?.() } this.line.say(ASK, id, JSON.stringify({ method, path, headers }), false); this.line.say(ASK_BODY, id, body) }) }
+  /** The relay keeps a line open while the other computer sleeps. So when an answer takes long, that computer is asked for a sign of life, and without one the line is closed. Work that really takes long is left alone. */
+  awake() {
+    if (!this.open.size) { clearInterval(this.look); this.look = null; return } const now = Date.now(); if (now - this.last < 20000) return
+    if (!this.asked) { this.asked = now; this.put('GET', '/api/awake').catch(() => {}) } else if (now - this.asked > 12000) this.line.stop('The other computer does not answer.')
+  }
   tell(text) { this.line.say(TELL, 0, text) }
 }
 export const text = b => td.decode(b)

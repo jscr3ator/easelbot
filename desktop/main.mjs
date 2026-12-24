@@ -1,10 +1,11 @@
 // The downloaded app: its own window around the same Easelbot that "npm start" opens in a browser.
-import { app, BrowserWindow, Menu, dialog, nativeTheme, screen, session, shell } from 'electron'
+import { app, BrowserWindow, Menu, dialog, nativeTheme, net, powerMonitor, screen, session, shell } from 'electron'
 import { execFile, fork } from 'node:child_process'
 import { connect } from 'node:net'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { addToMenu } from './menu.mjs'
 import { Updater } from './update.mjs'
 
 const root = dirname(fileURLToPath(import.meta.url)), mac = process.platform === 'darwin', data = () => join(app.getPath('userData'), 'easelbot'), memory = () => join(app.getPath('userData'), 'window.json')
@@ -33,12 +34,19 @@ async function start() {
 }
 /** New versions. The page shows how far it is, and says when to restart. */
 const test = process.env.EASELBOT_TEST && /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.EASELBOT_UPDATES || '') ? process.env.EASELBOT_UPDATES : ''
+/** Looks a moment after the start and then every six hours. Without internet it tries again soon, and after the computer slept as well. */
+function watch() {
+  updater = new Updater({ version: app.getVersion(), dir: join(app.getPath('userData'), 'updates'), base: test, fetch: (u, o) => net.fetch(u, o), tell: update => { if (server?.connected) server.send({ update }) } }); if (process.env.EASELBOT_TEST && !test) return
+  let next, missed = 0; const look = async () => { clearTimeout(next); if (auto) missed = await updater.check() ? 0 : missed + 1; soon(missed ? Math.min(6 * 3600e3, 60e3 * 4 ** (missed - 1)) : 6 * 3600e3) }, soon = ms => { clearTimeout(next); next = setTimeout(look, ms); next.unref() }
+  soon(test ? 500 : 15000); powerMonitor.on('resume', () => { if (missed) soon(20000) })
+}
 function heard(m) {
-  if (m?.auto !== undefined) { auto = !!m.auto; if (!updater) { updater = new Updater({ version: app.getVersion(), dir: join(app.getPath('userData'), 'updates'), base: test, tell: update => { if (server?.connected) server.send({ update }) } }); const look = () => { if (auto && (test || !process.env.EASELBOT_TEST)) updater.check() }; setTimeout(look, test ? 500 : 15000).unref(); setInterval(look, 6 * 3600e3).unref() } }
+  if (m?.auto !== undefined) { auto = !!m.auto; if (!updater) watch() }
+  if (m?.front && win) { if (win.isMinimized()) win.restore(); win.show(); win.focus() }
   if (m?.check) updater?.check(); if (m?.page) outside('https://easelbot.com/#get'); if (m?.install && updater?.ready) { updater.restart = true; win?.close() }
 }
-/** The last thing that happens: a waiting new version takes the place of this one. */
-const over = () => { try { updater?.finish() } catch (e) { console.error(e.message) } app.exit(0) }
+/** The last thing that happens: a waiting new version takes the place of this one, unless the person switched that off. */
+const over = () => { try { if (auto || updater?.restart) updater?.finish() } catch (e) { console.error(e.message) } app.exit(0) }
 async function trouble() { leaving = true; await dialog.showMessageBox({ type: 'error', message: 'Easelbot stopped', detail: (said.trim().split('\n').slice(-4).join('\n') || 'It closed by itself.') + '\n\nYour projects are safe. Open Easelbot again to go on.' }); app.exit(1) }
 
 const web = u => { try { return /^https?:$/.test(new URL(u).protocol) } catch { return false } }, outside = u => { if (web(u)) shell.openExternal(u) }
@@ -47,6 +55,7 @@ function place() {
   return seen ? b : { width: Math.min(1440, a.width), height: Math.min(920, a.height) }
 }
 async function open() {
+  if (process.platform === 'linux' && process.env.APPIMAGE && (!process.env.EASELBOT_TEST || process.env.XDG_DATA_HOME)) try { addToMenu({ image: process.env.APPIMAGE, icon: join(root, 'icon.png'), note: join(app.getPath('userData'), 'menu') }) } catch (e) { console.error(e.message) }
   Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { label: 'Edit', submenu: ['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll'].map(role => ({ role })) }, { role: 'windowMenu' }]) : null)
   win = new BrowserWindow({ ...place(), minWidth: 360, minHeight: 480, title: 'Easelbot', icon: join(root, 'icon.png'), backgroundColor: nativeTheme.shouldUseDarkColors ? '#111314' : '#eceeed', webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true } })
   win.loadFile(join(root, 'opening.html')); win.on('close', closing); win.on('closed', () => { win = null; app.quit() })

@@ -69,7 +69,8 @@ async function add() {
 const kind = () => { const a = navigator.userAgent; return /iPhone/.test(a) ? 'iPhone' : /iPad/.test(a) || (/Macintosh/.test(a) && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(a) ? /Mobile/.test(a) ? 'Android phone' : 'Android tablet' : /Macintosh/.test(a) ? 'Mac' : /Windows/.test(a) ? 'Windows computer' : /Linux/.test(a) ? 'Linux computer' : 'Another device' }
 /* ---------- one computer ---------- */
 async function visit() {
-  const m = location.hash.match(/^#([\w-]{43})\.([0-9a-f]{48})$/); history.replaceState(null, '', location.pathname); let p = places().find(x => x.room === room) || { room }; if (m) p = { ...p, print: m[1] }
+  // A link that could not be used yet is kept for this tab, so trying again works.
+  const kept = 'link:' + room, m = (location.hash || sessionStorage[kept] || '').match(/^#([\w-]{43})\.([0-9a-f]{48})$/); if (m) sessionStorage[kept] = m[0]; history.replaceState(null, '', location.pathname); let p = places().find(x => x.room === room) || { room }; if (m) p = { ...p, print: m[1] }
   if (!p.print) return say('This link is not complete', 'Ask for a new one, and open it exactly as it was sent.', el('a', { class: 'btn', href: '/open?all' }, 'To the start'))
   say('Opening the canvas', 'Making a safe connection.'); let remote
   /** Tries again by itself: slower each time, and not while nobody can see it. */
@@ -83,10 +84,10 @@ async function visit() {
   const WebSocket0 = window.WebSocket
   try { await line() } catch (e) { if (e.message === 'full') return; if (e.message === 'busy') { again(3e4); return say('It’s full right now', 'As many people as fit are using the Easelbot website, or this computer. This page tries again by itself.', el('a', { class: 'btn', href: '/open?all' }, 'To the start')) } return say(/not the computer/.test(e.message) ? 'This is not the right computer' : 'That computer is not reachable', /not the computer/.test(e.message) ? 'The link was made for another one, so nothing was opened.' : 'It may be off, or Easelbot is closed there. This page tries again by itself.', el('a', { class: 'btn', href: '/open?all' }, 'To the start')) ?? (/not the computer/.test(e.message) || again(5000)) }
   delete sessionStorage.again
-  if (m) { const r = await remote.ask('POST', '/enter', { 'content-type': 'application/json', ...(p.key && { authorization: 'Bearer ' + p.key }) }, JSON.stringify({ ticket: m[2], name: kind() })); if (r.status === 200) p.key = JSON.parse(text(r.body)).key }
+  if (m) { const r = await remote.ask('POST', '/enter', { 'content-type': 'application/json', ...(p.key && { authorization: 'Bearer ' + p.key }) }, JSON.stringify({ ticket: m[2], name: kind() })); delete sessionStorage[kept]; if (r.status === 200) { p.key = JSON.parse(text(r.body)).key; keepPlaces(merge([{ ...p, at: Date.now() }], places())) } }
   if (!p.key) return say('That link was already used', 'Every link works once. Ask for a new one.', el('a', { class: 'btn', href: '/open?all' }, 'To the start'))
   const ask = async (method, path, type, body) => (await line()).ask(method, path, { authorization: 'Bearer ' + p.key, ...(type && { 'content-type': type }) }, body)
-  const who = await ask('GET', '/api/state'); if (who.status === 401) { keepPlaces(merge([{ room, at: Date.now() }], places())); return say('You no longer have access', 'Ask for a new link if you still need it.', el('a', { class: 'btn', href: '/open?all' }, 'To the start')) }
+  const who = await ask('GET', '/api/state?me'); if (who.status === 401) { keepPlaces(merge([{ room, at: Date.now() }], places())); return say('You no longer have access', 'Ask for a new link if you still need it.', el('a', { class: 'btn', href: '/open?all' }, 'To the start')) }
   const me = JSON.parse(text(who.body)).me; note({ ...p, role: me.role, owner: me.owner || (me.role === 'own' ? me.name : '') })
   // From here on the page works as at home: its questions, live news and pictures simply take the sealed line.
   window.fetch = async (u, o = {}) => { const url = new URL(u, location.href); if (url.origin !== location.origin || !/^\/api\//.test(url.pathname)) return fetch0(u, o); const b = o.body, raw = b instanceof Blob ? new Uint8Array(await b.arrayBuffer()) : b instanceof ArrayBuffer ? new Uint8Array(b) : b, r = await ask(o.method || 'GET', url.pathname + url.search, new Headers(o.headers).get('content-type') || (b instanceof Blob ? b.type : ''), raw); return new Response(r.status === 204 ? null : r.body, { status: r.status, headers: r.headers }) }

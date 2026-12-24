@@ -20,6 +20,7 @@
     "npmRebuild": false,
     "electronVersion": "45.8.2",
     "electronLanguages": ["en", "en-US"],
+    "toolsets": { "appimage": "1.0.3" },
     "directories": { "app": "app", "output": "out", "buildResources": "build" },
     "files": ["**/*"],
     "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.png", "artifactName": "Easelbot-Windows.${ext}" },

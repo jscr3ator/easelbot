@@ -1,29 +1,43 @@
 // Takes the pictures, and remembers which element was where so a circled note can name the exact thing.
 import { chromium } from 'playwright-core'
+import { spawn } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { homedir } from 'node:os'
 
 export const views = { desktop: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } }
 
+/** Easelbot's own browser, for computers that have none. */
+const mine = join(process.env.EASELBOT_HOME || join(dirname(fileURLToPath(import.meta.url)), '../data'), 'browser')
+const ownBrowser = () => { if (existsSync(mine)) for (const d of readdirSync(mine).filter(d => d.startsWith('chromium_headless_shell')).sort().reverse()) if (existsSync(join(mine, d, 'INSTALLATION_COMPLETE'))) for (const i of readdirSync(join(mine, d))) for (const n of ['chrome-headless-shell', 'chrome-headless-shell.exe', 'headless_shell']) if (existsSync(join(mine, d, i, n))) return join(mine, d, i, n); return null }
+let getting = null
+/** Downloads that browser from Playwright, the way its own installer does. `tell` hears how far it is. */
+export function fetchBrowser(tell = () => {}) {
+  return getting ??= new Promise((ok, no) => {
+    const cli = join(dirname(createRequire(import.meta.url).resolve('playwright-core/package.json')), 'cli.js'), c = spawn(process.execPath, [cli, 'install', 'chromium-headless-shell'], { env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: mine, ELECTRON_RUN_AS_NODE: '1' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }); let last = -1, said = ''
+    const hear = d => { said = (said + d).slice(-600); const p = Number([...String(d).matchAll(/(\d+)% of/g)].at(-1)?.[1] ?? -1); if (p > last) tell(last = p) }; c.stdout.on('data', hear); c.stderr.on('data', hear); c.on('error', no); process.once('exit', () => c.kill())
+    c.on('exit', () => { const at = ownBrowser(); if (at) return ok(at); console.error(said); no(new Error('Easelbot could not get its browser. Check your internet and try again, or install Chrome.')) })
+  }).finally(() => { getting = null })
+}
 export function findBrowser() {
-  if (process.env.EASELBOT_BROWSER) return process.env.EASELBOT_BROWSER
+  if (process.env.EASELBOT_BROWSER === 'own') return ownBrowser(); if (process.env.EASELBOT_BROWSER) return process.env.EASELBOT_BROWSER
   const bundled = chromium.executablePath(); if (bundled && existsSync(bundled)) return bundled
   const cache = process.platform === 'darwin' ? join(homedir(), 'Library/Caches/ms-playwright') : process.platform === 'win32' ? join(process.env.LOCALAPPDATA || '', 'ms-playwright') : join(homedir(), '.cache/ms-playwright')
   const inside = ['chrome-headless-shell-linux64/chrome-headless-shell', 'chrome-linux/headless_shell', 'chrome-linux64/chrome', 'chrome-linux/chrome', 'chrome-headless-shell-mac-arm64/chrome-headless-shell', 'chrome-headless-shell-win64/chrome-headless-shell.exe']
   if (existsSync(cache)) for (const d of readdirSync(cache).filter(d => d.startsWith('chromium')).sort().reverse()) for (const i of inside) if (existsSync(join(cache, d, i))) return join(cache, d, i)
   for (const p of ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/brave', '/usr/bin/brave-browser', '/usr/bin/microsoft-edge', '/opt/google/chrome/chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser', 'C:/Program Files/Google/Chrome/Application/chrome.exe', join(process.env.LOCALAPPDATA || '', 'Google/Chrome/Application/chrome.exe'), 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe']) if (existsSync(p)) return p
-  return null
+  return ownBrowser()
 }
 
 let browser, starting
 export async function getBrowser() {
   if (browser?.isConnected()) return browser
-  const executablePath = findBrowser()
-  if (!executablePath) throw new Error('Easelbot needs Chrome or Chromium to show pictures of what it makes. Install one, then try again.')
+  const executablePath = findBrowser() || await fetchBrowser()
   // Chromium's own sandbox stays on: these pages come from the web and from generated code.
   return browser = await (starting ??= chromium.launch({ executablePath, headless: true, chromiumSandbox: process.env.EASELBOT_NO_SANDBOX !== '1', args: ['--force-webrtc-ip-handling-policy=disable_non_proxied_udp', ...graphics()] })
-    .catch(e => { throw new Error(/sandbox/i.test(e.message) ? 'This system blocks the browser sandbox, so Easelbot will not open web pages. To accept the risk, start it with EASELBOT_NO_SANDBOX=1.' : e.message) }).finally(() => { starting = null }))
+    .catch(e => { throw new Error(/sandbox/i.test(e.message) ? 'This system blocks the browser sandbox, so Easelbot will not open web pages. Installing Google Chrome usually solves it. To accept the risk instead, start it with EASELBOT_NO_SANDBOX=1.' : e.message) }).finally(() => { starting = null }))
 }
 export const closeBrowser = () => browser?.close().catch(() => {})
 

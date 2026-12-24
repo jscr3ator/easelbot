@@ -5,9 +5,10 @@ import { connect } from 'node:net'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { Updater } from './update.mjs'
 
 const root = dirname(fileURLToPath(import.meta.url)), mac = process.platform === 'darwin', data = () => join(app.getPath('userData'), 'easelbot'), memory = () => join(app.getPath('userData'), 'window.json')
-let win, server, base, key, leaving = false, said = ''
+let win, server, base, key, leaving = false, said = '', updater, auto = true
 if (!app.requestSingleInstanceLock()) app.quit()
 else { app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus() } }); app.whenReady().then(open) }
 
@@ -21,14 +22,23 @@ const busy = port => new Promise(ok => { const s = connect(port, '127.0.0.1', ()
 async function freePort() { for (let p = 4747; p < 4760; p++) if (!await busy(p)) return p; return 0 }
 
 async function start() {
-  const env = { ...process.env, PATH: await findPath(), EASELBOT_HOME: data(), PORT: String(await freePort()), ELECTRON_RUN_AS_NODE: '1' }; mkdirSync(data(), { recursive: true })
+  const env = { ...process.env, PATH: await findPath(), EASELBOT_HOME: data(), PORT: String(await freePort()), ELECTRON_RUN_AS_NODE: '1', EASELBOT_DESKTOP: '1' }; mkdirSync(data(), { recursive: true })
   server = fork(join(root, 'server/index.mjs'), [], { cwd: data(), env, execPath: process.execPath, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], windowsHide: true })
+  server.on('message', heard)
   await new Promise((ok, no) => {
     const late = setTimeout(() => no(new Error('It did not start in time.')), 45000); let out = ''
     server.stdout.on('data', d => { if (base) return; out += d; const m = out.match(/(http:\/\/localhost:\d+)\/#(\w+)/); if (m) { [, base, key] = m; out = ''; clearTimeout(late); ok() } })
     server.stderr.on('data', d => { said = (said + d).slice(-1500) }); server.on('error', no); server.on('exit', () => { clearTimeout(late); no(new Error('It stopped.')); if (base && !leaving) trouble() })
   })
 }
+/** New versions. The page shows how far it is, and says when to restart. */
+const test = process.env.EASELBOT_TEST && /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.EASELBOT_UPDATES || '') ? process.env.EASELBOT_UPDATES : ''
+function heard(m) {
+  if (m?.auto !== undefined) { auto = !!m.auto; if (!updater) { updater = new Updater({ version: app.getVersion(), dir: join(app.getPath('userData'), 'updates'), base: test, tell: update => { if (server?.connected) server.send({ update }) } }); const look = () => { if (auto && (test || !process.env.EASELBOT_TEST)) updater.check() }; setTimeout(look, test ? 500 : 15000).unref(); setInterval(look, 6 * 3600e3).unref() } }
+  if (m?.check) updater?.check(); if (m?.page) outside('https://easelbot.com/#get'); if (m?.install && updater?.ready) { updater.restart = true; win?.close() }
+}
+/** The last thing that happens: a waiting new version takes the place of this one. */
+const over = () => { try { updater?.finish() } catch (e) { console.error(e.message) } app.exit(0) }
 async function trouble() { leaving = true; await dialog.showMessageBox({ type: 'error', message: 'Easelbot stopped', detail: (said.trim().split('\n').slice(-4).join('\n') || 'It closed by itself.') + '\n\nYour projects are safe. Open Easelbot again to go on.' }); app.exit(1) }
 
 const web = u => { try { return /^https?:$/.test(new URL(u).protocol) } catch { return false } }, outside = u => { if (web(u)) shell.openExternal(u) }
@@ -53,8 +63,8 @@ async function open() {
 async function closing(e) {
   if (leaving) return; e.preventDefault(); const b = win.getNormalBounds(); try { writeFileSync(memory(), JSON.stringify(b)) } catch {}
   const now = base ? await fetch(base + '/api/state', { headers: { authorization: 'Bearer ' + key }, signal: AbortSignal.timeout(2000) }).then(r => r.json()).catch(() => null) : null, n = now?.boards?.filter(b => b.status === 'working').length || 0
-  if (n && !process.env.EASELBOT_TEST) { const { response } = await dialog.showMessageBox(win, { type: 'question', message: n > 1 ? `${n} projects are still being worked on` : 'An agent is still working', detail: 'Closing Easelbot stops the work. What is done so far is kept.', buttons: ['Keep working', 'Stop and close'], defaultId: 0, cancelId: 0 }); if (response === 0) return }
+  if (n && !process.env.EASELBOT_TEST) { const { response } = await dialog.showMessageBox(win, { type: 'question', message: n > 1 ? `${n} projects are still being worked on` : 'An agent is still working', detail: 'Closing Easelbot stops the work. What is done so far is kept.', buttons: ['Keep working', 'Stop and close'], defaultId: 0, cancelId: 0 }); if (response === 0) { if (updater) updater.restart = false; return } }
   leaving = true; win?.close()
 }
 /** The server ends its own programs once this line is cut. It gets a moment for that. */
-app.on('will-quit', e => { if (!server || server.exitCode !== null || server.signalCode) return; e.preventDefault(); leaving = true; const end = setTimeout(() => { server.kill('SIGKILL'); app.exit(0) }, 6000); server.once('exit', () => { clearTimeout(end); app.exit(0) }); if (server.connected) server.disconnect() })
+app.on('will-quit', e => { e.preventDefault(); if (!server || server.exitCode !== null || server.signalCode) return over(); leaving = true; const end = setTimeout(() => { server.kill('SIGKILL') }, 6000); server.once('exit', () => { clearTimeout(end); over() }); if (server.connected) server.disconnect() })

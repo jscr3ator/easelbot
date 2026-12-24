@@ -86,10 +86,13 @@ export function makeSetup({ call, toast, canvas, use, go, modelsChanged, prefs, 
     },
     async prefs() {
       return [head('Preferences'), el('h3', {}, 'Appearance'), el('div', { class: 'seg' }, [['', 'Like my computer'], ['light', 'Light'], ['dark', 'Dark']].map(([id, t]) => el('button', { type: 'button', 'aria-pressed': String((prefs.theme || '') === id), onclick: () => { prefs.setTheme(id); show() } }, t))),
-        prefs.report && el('h3', {}, 'Something wrong?'), prefs.report && el('div', { class: 'set' }, row(dot('alert'), 'Report a problem', 'Makes a short report you can read first and send yourself', last(btn('Show me', () => { close(); prefs.report() }, 'slim')))),
+        ...updates(), prefs.report && el('h3', {}, 'Something wrong?'), prefs.report && el('div', { class: 'set' }, row(dot('alert'), 'Report a problem', 'Makes a short report you can read first and send yourself', last(btn('Show me', () => { close(); prefs.report() }, 'slim')))),
         el('h3', {}, 'Notifications'), el('div', { class: 'set' }, row(dot('bell'), 'Tell me when it needs me', 'When something is finished, failed or waiting for your answer, and you are looking at something else', last(toggle(prefs.alerts, 'Notifications', async on => { if (!await prefs.setAlerts(on)) { toast('Your browser blocks notifications for Easelbot. Allow them in its site settings.'); throw 0 } }))))]
     },
   }
+  /** The version, and whether new ones come by themselves. Only the downloaded app can replace itself. */
+  const updates = () => { const a = prefs.app, u = a?.update; if (!a) return []; const say = { looking: 'Looking for a newer one…', none: 'This is the newest version.', failed: 'Could not look for a newer one. Check your internet.', getting: `Getting ${u?.version}, ${u?.percent}%`, ready: `${u?.version} is ready. It starts the next time you open Easelbot.`, page: `${u?.version} is out. Download it and install it over this one.` }[u?.state] || (a.desktop ? 'New versions are looked for a few times a day.' : 'Started from the source code, so you update it with git pull.')
+    return [el('h3', {}, 'Updates'), el('div', { class: 'set', id: 'updates' }, row(dot('down'), 'Easelbot ' + a.version, say, a.desktop && last(u?.state === 'ready' ? btn('Restart', prefs.restart, 'slim main') : u?.state === 'page' ? btn('Download', prefs.restart, 'slim main') : btn('Check now', () => prefs.program({ do: 'check' }), 'slim'))), a.desktop && row(dot('clock'), 'Update by itself', 'New versions download quietly and start the next time you open Easelbot. Your projects stay.', last(toggle(a.auto, 'Update by itself', on => prefs.program({ do: 'auto', on })))))] }
   const nice = t => /^[a-z]/.test(t) ? t.replace(/[-_]+/g, ' ').replace(/^./, c => c.toUpperCase()) : t
   const back1 = () => el('button', { type: 'button', class: 'btn slim back1', onclick: () => { seen = null; form = null; show('apps') } }, icon('back'), 'All apps')
   const stateLine = a => el('small', { class: 'st ' + (a.state === 'connected' ? 'on' : a.state === 'failed' || a.state === 'needs_auth' ? 'todo' : '') }, el('i'), a.state === 'failed' ? 'Has a problem' : { connected: 'Ready', needs_auth: 'Sign in to finish', disabled: 'Turned off', pending: 'Connecting…' }[a.state] || a.state)
@@ -137,5 +140,5 @@ export function makeSetup({ call, toast, canvas, use, go, modelsChanged, prefs, 
     const y = t ? 0 : m.scrollTop; m.replaceChildren(el('div', { class: 'set-w' }, kids.flat().filter(Boolean))); m.scrollTop = y
   }
   function close() { box.hidden = true; box.replaceChildren(); form = null; find = ''; seen = null; run++; clearTimeout(timer); const b = back; back = null; b?.isConnected && b.focus({ preventScroll: true }) }
-  return { show, close, fill(x) { tab = 'apps'; seen = null; form = ['app', x]; show() }, app(name) { tab = 'apps'; form = null; find = ''; seen = catalog.find(a => a.name.toLowerCase() === name.toLowerCase())?.name || name; show() } }
+  return { show, close, fresh() { const at = box.querySelector('#updates'); if (at) at.replaceWith(updates()[1]) }, fill(x) { tab = 'apps'; seen = null; form = ['app', x]; show() }, app(name) { tab = 'apps'; form = null; find = ''; seen = catalog.find(a => a.name.toLowerCase() === name.toLowerCase())?.name || name; show() } }
 }

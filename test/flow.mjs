@@ -13,7 +13,7 @@ export async function until(check, label = 'expected change', timeout = 9000) {
   do { const r = await check(); if (r) return r; await wait(40) } while (Date.now() < end)
   assert.fail('Timed out waiting for ' + label)
 }
-export async function flow(t, { count = 0, terminal = false, ...options } = {}) {
+export async function flow(t, { count = 0, terminal = false, more = {}, line = false, ...options } = {}) {
   const home = mkdtempSync(resolve('.flow-')), errors = [], bin = join(home, 'bin')
   mkdirSync(bin)
   for (const name of ['git', 'sh', 'bash', 'env']) symlinkSync('/usr/bin/' + name, join(bin, name))
@@ -33,8 +33,8 @@ export async function flow(t, { count = 0, terminal = false, ...options } = {}) 
   }
   t.after(async () => { await closeBrowser(); await stop(); rmSync(home, { recursive: true, force: true }); assert.deepEqual(errors, [], stderr + '\n' + errors.join('\n')) })
   async function start() {
-    const env = { ...process.env, EASELBOT_HOME: home, GIT_CEILING_DIRECTORIES: home, XDG_RUNTIME_DIR: home, XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home, XDG_DATA_HOME: home, HOME: home, EASELBOT_APP: '', EASELBOT_BROWSER: findBrowser(), PORT: base ? new URL(base).port : '0', PATH: bin, FAKE_SAID: join(home, 'said') }
-    child = spawn(process.execPath, ['--import', './test/flow-local.mjs', 'server/index.mjs'], { env })
+    const env = { ...process.env, EASELBOT_HOME: home, GIT_CEILING_DIRECTORIES: home, XDG_RUNTIME_DIR: home, XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home, XDG_DATA_HOME: home, HOME: home, EASELBOT_APP: '', EASELBOT_BROWSER: findBrowser(), PORT: base ? new URL(base).port : '0', PATH: bin, FAKE_SAID: join(home, 'said'), ...more }
+    child = spawn(process.execPath, ['--import', './test/flow-local.mjs', 'server/index.mjs'], { env, ...(line && { stdio: ['pipe', 'pipe', 'pipe', 'ipc'] }) }); if (line) child.on('message', line.hear)
     let output = ''
     child.stdout.on('data', d => { output += d }); child.stderr.on('data', d => { stderr += d })
     await until(() => { if (child.exitCode !== null) throw Error(stderr); return output.includes('Easelbot is ready') }, 'server')

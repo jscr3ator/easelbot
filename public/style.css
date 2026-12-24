@@ -387,3 +387,5 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;min-height:4
 .nap{width:64px;height:50px;margin-bottom:10px;border-radius:13px;background:var(--pencil);display:flex;align-items:center;justify-content:center;gap:12px;transform:rotate(-8deg);animation:nap 3.6s ease-in-out infinite}.nap i{width:12px;height:6px;border:solid #fff;border-width:0 0 3px;border-radius:0 0 12px 12px}
 .frozen>:not(.veil){filter:grayscale(1)}.frozen>:not(.veil),.frozen>:not(.veil) *{animation-play-state:paused!important}
 @keyframes veil{from{opacity:0}}@keyframes nap{50%{transform:rotate(-8deg) scale(1.04,.96)}}@media(prefers-reduced-motion:reduce){.veil,.nap{animation:none}}
+
+#home>header #fresh{order:-1;background:var(--ink);color:var(--panel)}#home>header .brand{order:-3}#home>header .grow{order:-2}.need .btn{margin-left:auto;flex:none;align-self:center}

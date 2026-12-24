@@ -9,7 +9,7 @@ import { dirname, extname, join, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startOpenCode, withoutOpenCode } from './opencode.mjs'
 import { Boards, shortName } from './boards.mjs'
-import { closeBrowser, findBrowser } from './shots.mjs'
+import { closeBrowser, fetchBrowser, findBrowser } from './shots.mjs'
 import { stopAllDev } from './preview.mjs'
 import { answer } from './tools.mjs'
 import { inside, list, read } from './files.mjs'
@@ -50,7 +50,7 @@ const removing = new Map(), clients = new Set(), tickets = makeTickets(), people
 /** Everyone gets the news, a guest only about the canvases shared with them. */
 /** A canvas as a guest gets it: without where it lives on this computer. */
 const shown = b => ({ ...b, dir: basename(b.dir), offers: [], asks: b.asks.map(({ id }) => ({ id })), from: undefined, sessionID: undefined, fine: undefined, role: undefined, previewURL: undefined, liveURL: undefined })
-const emit = m => { if (m.type !== 'gone' && removing.has(m.board?.id || m.id)) return; if (m.board?.hidden || (m.id && boards.boards.get(m.id)?.hidden)) return joined?.heard(m); const s = pack(m), g = m.board ? pack({ ...m, board: shown(m.board) }) : s, about = m.board?.id || (m.type === 'live' || m.type === 'gone' ? m.id : null); for (const c of clients) if (!c.person || (m.type !== 'folders' && m.type !== 'crew' && m.type !== 'looks' && (!about || sees(c.person, about)))) give(c, m, c.person ? g : s) }
+const emit = m => { if (m.type !== 'gone' && removing.has(m.board?.id || m.id)) return; if (m.board?.hidden || (m.id && boards.boards.get(m.id)?.hidden)) return joined?.heard(m); const s = pack(m), g = m.board ? pack({ ...m, board: shown(m.board) }) : s, about = m.board?.id || (m.type === 'live' || m.type === 'gone' ? m.id : null); for (const c of clients) if (!c.person || (m.type !== 'folders' && m.type !== 'crew' && m.type !== 'looks' && m.type !== 'app' && (!about || sees(c.person, about)))) give(c, m, c.person ? g : s) }
 /** Someone far away gets the newest state a few times a second, everyone here gets every step. */
 const give = (c, m, s) => c.pace ? c.pace.say(m, s.text) : c.raw(s)
 const self = () => ({ id: 'owner', name: people.owner || 'Owner', color: '#6b7075', role: 'own' })
@@ -108,6 +108,9 @@ const json = (r, v, c = 200) => r.writeHead(c, { 'content-type': 'application/js
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' }
 /** Changes whenever the interface does, so open tabs know to refresh themselves. */
 const version = () => Object.values(assets).filter(f => f.startsWith('public/')).map(f => Math.round(statSync(join(root, f)).mtimeMs).toString(36)).join('.')
+/** What the page shows about the program itself: a new version on its way, and the browser it takes pictures with. */
+const program = { desktop: process.env.EASELBOT_DESKTOP === '1' && !!process.send, update: null, browser: null }, aboutApp = () => ({ ...program, version: about.version, auto: setup.d.updates !== 'off' }), tellApp = () => emit({ type: 'app', app: aboutApp() })
+const ownBrowser = () => { program.browser = { percent: 0 }; tellApp(); fetchBrowser(percent => { program.browser = { percent }; tellApp() }).then(() => { program.browser = null; tellApp() }, e => { program.browser = { failed: e.message }; tellApp() }) }
 const hasGit = !spawnSync('git', ['--version'], { stdio: 'ignore' }).error
 const about = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')); listen()
 const assets = { '/': 'public/index.html', '/app.js': 'public/app.js', '/canvas.js': 'public/canvas.js', '/style.css': 'public/style.css', '/icon.svg': 'public/icon.svg', '/hl.js': 'node_modules/@highlightjs/cdn-assets/es/highlight.min.js', '/cards.js': 'public/cards.js', '/kit.js': 'public/kit.js', '/idle.js': 'public/idle.js', '/plain.js': 'public/plain.js', '/layout.js': 'public/layout.js', '/first.js': 'public/first.js', '/find.js': 'public/find.js', '/people.js': 'public/people.js', '/team.js': 'public/team.js', '/roster.js': 'public/roster.js', '/looks.js': 'public/looks.js', '/pick.js': 'public/pick.js', '/qr.js': 'public/qr.js', '/pace.js': 'public/pace.js', ...Object.fromEntries(lookPics.map(f => ['/looks/' + f, 'public/looks/' + f])), '/crew.js': 'public/crew.js', '/motion.js': 'public/motion.js', '/face.js': 'public/face.js', '/views.js': 'public/views.js', '/now.js': 'public/now.js', '/live.js': 'public/live.js', '/views/all.js': 'public/views/all.js', ...Object.fromEntries(viewFiles.map(f => ['/' + f, 'public/' + f])), '/text.js': 'public/text.js', '/setup.js': 'public/setup.js', '/apps.js': 'public/apps.js', '/logos.js': 'public/logos.js', '/panels.js': 'public/panels.js', '/changes.js': 'public/changes.js', '/term.js': 'public/term.js', '/font.woff2': 'node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2' }
@@ -154,7 +157,11 @@ const handle = net => async (q, r) => {
     if (m === 'POST' && path === '/api/network' && !net) return json(r, (await body(q)).on ? await shareOn() : shareOff())
     const of = who && path.match(/^\/api\/boards\/([0-9a-f]{16})(\/|$)/)?.[1], ask = who ? { board: of && boards.boards.get(of), at: new URL(q.url, 'http://x').searchParams.get('path') || '' } : null
     if (who) { const why = refuse(who, m, path, ask); if (why) return json(r, { error: why }, 403) }
-    if (m === 'GET' && path === '/api/state') return json(r, { boards: boards.all().filter(b => !removing.has(b.id) && sees(who, b.id)).map(b => who ? shown(b) : b), folders: who ? [] : boards.folders, crew: who ? [] : crew.list, looks: who ? [] : looks.list, version: version(), me: who ? { ...people.card(who), owner: people.owner } : { ...self(), named: !!people.owner, away: !!net, missing: [!findBrowser() && 'browser', !hasGit && 'git'].filter(Boolean) } })
+    if (m === 'GET' && path === '/api/state') return json(r, { boards: boards.all().filter(b => !removing.has(b.id) && sees(who, b.id)).map(b => who ? shown(b) : b), folders: who ? [] : boards.folders, crew: who ? [] : crew.list, looks: who ? [] : looks.list, version: version(), me: who ? { ...people.card(who), owner: people.owner } : { ...self(), named: !!people.owner, away: !!net, app: aboutApp(), missing: [!hasGit && 'git'].filter(Boolean) } })
+    if (m === 'POST' && path === '/api/app' && !net) { // the program itself
+      const b = await body(q); if (b.do === 'browser') { if (!findBrowser() && !(program.browser?.percent >= 0)) ownBrowser(); return json(r, aboutApp()) } if (!program.desktop) return json(r, { error: 'Only the downloaded app updates itself.' }, 409)
+      if (b.do === 'auto') { if (b.on) delete setup.d.updates; else setup.d.updates = 'off'; setup.save(); process.send({ auto: !!b.on }) } else if (b.do === 'check') { program.update = { state: 'looking' }; process.send({ check: true }) } else if (b.do === 'install') process.send(program.update?.state === 'page' ? { page: true } : { install: true }); tellApp(); return json(r, aboutApp())
+    }
     if (path === '/api/far' && !net) { // reaching this computer from anywhere
       if (m === 'GET') return json(r, far.about); const b = await body(q)
       if (m === 'POST' && (b.account || b.phone)) { if (!far.about.on) await far.set({ on: true }); if (far.state !== 'on') { await far.start() } if (far.state !== 'on') return json(r, { error: far.state === 'full' ? 'The Easelbot website reached its limit for today. Try again tomorrow.' : far.state === 'busy' ? 'The Easelbot website is full right now. Try again in a few minutes.' : 'The Easelbot website did not answer. Check your internet and try again.' }, 409); const link = await far.link(far.net.tickets.issue()); if (b.phone) return json(r, { link }); return json(r, { link: link.replace(/\/r\/([0-9a-f]+)#/, '/add#$1.') + '.' + encodeURIComponent(people.owner ? `${people.owner}’s computer` : hostname()) }) }
@@ -326,3 +333,5 @@ let quitting = false
 async function quit(code = 0) { if (quitting) return; quitting = true; studio.close(); try { boards.flush() } catch (e) { console.error(e.message) } far.close(); oc.stop(); programs.stop(); await Promise.all([...(boards.windows?.values() || []), ...(boards.exts?.values() || [])].map(w => w.close())).catch(() => {}); stopAllDev(); await closeBrowser(); process.exit(code) }
 ready = true; for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => quit())
 if (process.connected) process.on('disconnect', () => quit()) // the app's window is gone
+if (program.desktop) { process.on('message', m => { if (m?.update) { program.update = m.update; tellApp() } }); process.send({ auto: setup.d.updates !== 'off' }) }
+if (!findBrowser()) ownBrowser()

@@ -7,7 +7,7 @@
 | Mac with an Intel chip | `Easelbot-Mac-x64.dmg` |
 | Linux | `Easelbot-Linux.AppImage`, or `Easelbot-Linux.deb` for Ubuntu and Debian |
 
-You also need one AI program, such as [Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex) or [OpenCode](https://opencode.ai), and [Git](https://git-scm.com/downloads). For pictures of what gets made, Easelbot uses the Chrome, Chromium or Edge you have.
+You also need one AI program, such as [Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex) or [OpenCode](https://opencode.ai), and [Git](https://git-scm.com/downloads). You don't need Chrome: without a browser it can use, Easelbot downloads its own small one.
 
 **The first time you open it**, Windows and Mac warn you, because these apps are not signed yet:
 

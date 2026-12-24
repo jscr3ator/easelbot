@@ -5,4 +5,5 @@ data
 desktop/app
 desktop/out
 .flow-*
+desktop/next
 relay/cloudflare/site

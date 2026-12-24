@@ -10,7 +10,7 @@ The apps are not signed yet, so the first time Windows and Mac warn you. On Wind
 
 From the source, `npm start` opens Easelbot in your browser, already signed in. It closes 20 minutes after you leave it if no agent is working. On Linux, `npm run install-app` adds it to your app menu and `npm run uninstall-app` takes it out again.
 
-Sign in to an AI plan you already have, or add a key, under **Setup, AI accounts**. If Easelbot can't find a browser for taking pictures, run `npx playwright-core install chromium-headless-shell`.
+Sign in to an AI plan you already have, or add a key, under **Setup, AI accounts**. Easelbot takes pictures with the Chrome, Chromium or Edge you have. Without one it downloads its own small browser the first time, about 100 MB, into its data folder.
 
 Easelbot is new, so expect rough edges. The AI works on your real files.
 
@@ -138,6 +138,7 @@ Panels, new canvases and filing happen at once. Apps, skills, schedules and butt
 - **Save as one page** puts a finished page, with its pictures and code, into one file that opens with a double click.
 - **Report a problem**, in Ctrl K, writes a short text about what went wrong for you to read and copy. Names, folders and keys are taken out, and nothing is sent.
 - The canvas menu has another direction in a copy, what to ask you before doing, a terminal, your own buttons, and saving the chat.
+- The downloaded app updates itself. It looks for a new version a few times a day, downloads it quietly, checks that it arrived whole, and starts it the next time you open Easelbot, or at once when you press **Update**. Your projects stay. Turn it off under **Setup, Preferences**. The `.deb` can't replace itself, so there the button leads to the download.
 - When Easelbot is updated, open tabs refresh themselves and keep what you were typing.
 
 ## Working together

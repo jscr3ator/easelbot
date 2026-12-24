@@ -10,7 +10,7 @@ export function gather(to) {
   // The front page of easelbot.com. A copy without it shows the sign-in page there.
   const front = join(root, 'landing'); if (existsSync(front)) { cpSync(join(front, 'home'), join(to, 'home'), { recursive: true }); cpSync(join(front, 'home.html'), join(to, 'home.html')) }
   // These files go out without starting the program, so their rules are written down here.
-  writeFileSync(join(to, '_headers'), `/*\n${Object.entries(plain).map(([k, v]) => `  ${k}: ${v}\n`).join('')}/font.woff2\n  cache-control: max-age=604800\n/home/*\n  cache-control: max-age=3600\n`)
+  writeFileSync(join(to, '_headers'), `/*\n${Object.entries(plain).map(([k, v]) => `  ${k}: ${v}\n`).join('')}/font.woff2\n  cache-control: max-age=604800\n`)
   writeFileSync(join(to, 'page.html'), pageOf(readFileSync(join(root, 'public/index.html'), 'utf8'))); return to
 }
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) { const to = join(root, 'relay/cloudflare/site'); rmSync(to, { recursive: true, force: true }); gather(to); console.log(`${Object.keys(files).length + 1} files ready`) }

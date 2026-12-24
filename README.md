@@ -23,7 +23,7 @@ See what your AI is making, while it makes it.
 
 **[Download Easelbot](../../releases/latest)** for Windows, Mac or Linux, and open it. It finds the AI programs you have and uses the plan you already pay for.
 
-You need one AI program: [Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex), [OpenCode](https://opencode.ai) or [one of about 20 others](docs/guide.md#using-other-ai-programs). You also need [Git](https://git-scm.com/downloads), and Chrome, Chromium or Edge.
+You need one AI program: [Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex), [OpenCode](https://opencode.ai) or [one of about 20 others](docs/guide.md#using-other-ai-programs). You also need [Git](https://git-scm.com/downloads). Pictures are taken with the Chrome, Chromium or Edge you have; without one, Easelbot gets its own small browser.
 
 <details><summary>Run it from the source instead</summary>
 

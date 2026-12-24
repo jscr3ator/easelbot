@@ -23,7 +23,7 @@ test('a phone scans a code, works once, and can be signed out', async t => {
   const one = await phone(); await one.goto(link); await one.waitForSelector('#tiles .cover'); assert.ok(!one.url().includes('#')); if (process.env.FLOW_SHOTS) await one.screenshot({ path: process.env.FLOW_SHOTS + '/qr-phone.png' })
   await p.getByRole('heading', { name: 'Your other devices' }).waitFor(); assert.deepEqual(await devices(), ['iPhone']); if (process.env.FLOW_SHOTS) await p.screenshot({ path: process.env.FLOW_SHOTS + '/qr-list.png' })
   const thief = await phone(); await thief.goto(link); await thief.getByText('That link was already used').waitFor()
-  await one.goto(site); await one.waitForSelector('#tiles .cover') // back later, without a code
+  await one.goto(site + '/open'); await one.waitForSelector('#tiles .cover') // back later, without a code
   // The same phone again stays one device; another iPhone is a second one.
   const again = await code('Connect another phone'); await one.goto('about:blank'); await one.goto(again); await one.waitForSelector('#tiles .cover'); assert.deepEqual(await devices(), ['iPhone'])
   await p.getByRole('heading', { name: 'Your other devices' }).waitFor(); const two = await phone(); await two.goto(await code('Connect another phone')); await two.waitForSelector('#tiles .cover'); await until(async () => (await devices()).join() === 'iPhone,iPhone 2', 'two phones')

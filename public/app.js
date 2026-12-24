@@ -11,6 +11,7 @@ import { makeFirst } from './first.js'
 import { makePeople, face } from './people.js'
 import { team } from './team.js'
 import { makeViews } from './views.js'
+import { makeIdle } from './idle.js'
 import { makeWays } from './ways.js'
 import { makeChanges, patch as patchNode } from './changes.js'
 import { makeTerm } from './term.js'
@@ -658,7 +659,7 @@ function renew() {
     if (termNow && !termNow.ended || !$('#sheet').hidden) return; wrote(); location.reload()
   }, 400)
 }
-async function load() { const s = await api('GET', '/state'); if (version && s.version && s.version !== version) renew(); version ??= s.version; boards.clear(); for (const b of s.boards) boards.set(b.id, b); folders = s.folders; me = s.me || me; const bring = me.role === 'bring' && !me.mine?.models?.length; if (bring) me = { ...me, role: 'comment', bring }; { const h = $('#bring'); h.hidden = !bring; if (bring) h.replaceChildren(el('span', {}, me.mine ? 'Set up an AI in your own Easelbot first. Then you can ask for changes here.' : 'You can ask for changes with your own AI.'), !me.mine && el('button', { type: 'button', class: 'btn main', onclick: e => ownAI(e.currentTarget) }, 'Use my own AI')) } if (s.crew) agents.hear(s.crew); if (s.looks) picker.hear(s.looks); const guest = me.role !== 'own'; document.body.classList.toggle('guest', guest); document.body.classList.toggle('away', !!me.away); document.body.classList.toggle('watching', me.role === 'watch'); document.body.classList.toggle('commenting', me.role === 'comment'); $('#title').disabled = guest; if (guest) tool(canvas.mode); if (guest) { $('#home h1').textContent = `Shared by ${me.owner || 'a friend'}`; $('#home .hero p').textContent = me.role === 'watch' ? 'Open a canvas and watch it happen, live.' : me.role === 'comment' ? 'Open a canvas to watch and comment.' : 'Open a canvas to watch it, ask for changes, or circle what you don’t like.' } if (active && !boards.has(active)) select(null) }
+async function load() { const s = await api('GET', '/state'); if (version && s.version && s.version !== version) renew(); version ??= s.version; boards.clear(); for (const b of s.boards) boards.set(b.id, b); folders = s.folders; me = s.me || me; if (me.joined) idle ??= makeIdle({ stop: () => sock?.close(), told: () => store.alerts === '1' }); const bring = me.role === 'bring' && !me.mine?.models?.length; if (bring) me = { ...me, role: 'comment', bring }; { const h = $('#bring'); h.hidden = !bring; if (bring) h.replaceChildren(el('span', {}, me.mine ? 'Set up an AI in your own Easelbot first. Then you can ask for changes here.' : 'You can ask for changes with your own AI.'), !me.mine && el('button', { type: 'button', class: 'btn main', onclick: e => ownAI(e.currentTarget) }, 'Use my own AI')) } if (s.crew) agents.hear(s.crew); if (s.looks) picker.hear(s.looks); const guest = me.role !== 'own'; document.body.classList.toggle('guest', guest); document.body.classList.toggle('away', !!me.away); document.body.classList.toggle('watching', me.role === 'watch'); document.body.classList.toggle('commenting', me.role === 'comment'); $('#title').disabled = guest; if (guest) tool(canvas.mode); if (guest) { $('#home h1').textContent = `Shared by ${me.owner || 'a friend'}`; $('#home .hero p').textContent = me.role === 'watch' ? 'Open a canvas and watch it happen, live.' : me.role === 'comment' ? 'Open a canvas to watch and comment.' : 'Open a canvas to watch it, ask for changes, or circle what you don’t like.' } if (active && !boards.has(active)) select(null) }
 
 let sock; const sendLive = m => { if (sock?.readyState !== 1) return false; sock.send(JSON.stringify(m)); return true }, watch = id => sendLive({ watch: id })
 /** One live connection per tab. Everything that happens arrives here. */
@@ -679,12 +680,15 @@ function closed() { boards.clear(); active = null; document.title = 'Easelbot'
   for (const n of document.body.children) { n.inert = true; n.hidden = true }
   document.body.append(el('div', { class: 'closed', role: 'alert' }, el('b', {}, me.role === 'own' ? 'This page was signed out' : 'You no longer have access'), el('p', {}, me.role === 'own' ? 'Open Easelbot again from your app menu.' : `Ask ${me.owner || 'the person who shared it'} for a new link if you still need it.`))) }
 addEventListener('offline', () => { sock?.close(); toast('Offline. Your draft stays here.') })
+/** Someone else’s canvas in your own Easelbot: it comes over the internet, so it freezes too when nobody is there. */
+let idle
 async function listen() {
   for (let told = false; ;) {
+    if (idle?.asleep) await idle.asleep
     if (!navigator.onLine) await new Promise(done => addEventListener('online', done, { once: true }))
     const ok = await new Promise(done => {
       let ready = false, last = Date.now(); const w = sock = new WebSocket(`ws://${location.host}/live`), beat = setInterval(() => { if (Date.now() - last > 50000) w.close() }, 10000)
-      w.onopen = () => w.send(JSON.stringify({ key: store.access || '' })); w.onmessage = async e => { last = Date.now(); const m = JSON.parse(e.data); if (m.type === 'revoked') return done('revoked'); if (m.type !== 'ready') return news(m); ready = true; watch(active); await load().then(draw, () => {}) }; w.onclose = () => { clearInterval(beat); done(ready) }
+      w.onopen = () => w.send(JSON.stringify({ key: store.access || '' })); w.onmessage = async e => { last = Date.now(); const m = JSON.parse(e.data); if (m.type !== 'hi') idle?.heard(); if (m.type === 'revoked') return done('revoked'); if (m.type !== 'ready') return news(m); ready = true; watch(active); await load().then(draw, () => {}) }; w.onclose = () => { clearInterval(beat); done(ready) }
     }); termNow?.hear({ fail: 'The connection was lost, so this stopped.' })
     if (ok === 'revoked') return closed()
     if (ok) { told = false; await new Promise(r => setTimeout(r, 800)); continue } if (await api('GET', '/state').then(() => false, e => /signed in/.test(e.message))) { closed(); return } if (!told) { toast('Lost the connection. Trying again…'); told = true } await new Promise(r => setTimeout(r, 1200))

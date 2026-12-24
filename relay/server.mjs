@@ -25,7 +25,7 @@ const server = createServer(async (q, r) => {
   try {
     if (q.method === 'GET' && path === '/box.html') return r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': boxRules }).end(box)
     if (q.method === 'GET' && files[path]) { r.writeHead(200, { 'content-type': mime[extname(files[path])], 'cache-control': path === '/font.woff2' ? 'max-age=604800' : 'no-cache' }); return createReadStream(join(root, files[path])).on('error', () => r.destroy()).pipe(r) }
-    if (q.method === 'GET' && (path === '/' || path === '/add' || /^\/r\/[0-9a-f]{32}$/.test(path))) return r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-security-policy': pageRules(q.headers.host, behind) }).end(page)
+    if (q.method === 'GET' && (path === '/' || path === '/open' || path === '/add' || /^\/r\/[0-9a-f]{32}$/.test(path))) return r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-security-policy': pageRules(q.headers.host, behind) }).end(page)
     const deed = q.method === 'POST' && (path === '/online' ? 'online' : path.match(/^\/account\/(make|open|save)$/)?.[1])
     if (deed) {
       if (q.headers['sec-fetch-site'] && q.headers['sec-fetch-site'] !== 'same-origin') return json(r, { error: 'Not from here.' }, 403); if (often(ipOf(q), deed === 'make' ? 'make' : 'account', deed === 'make' ? 5 : 60)) return json(r, { error: 'Too many tries. Wait a minute.' }, 429)

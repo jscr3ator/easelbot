@@ -12,6 +12,8 @@ export const hallOf = (room, halls) => 'hall ' + parseInt(room.slice(0, 8), 16) 
 export const PER_DAY = 4e7, PER_ROOM = 5e5, LINE = 20, OVER = 4029
 /** How many may be here at the same moment: people on their phones, people at one computer, and computers waiting. */
 export const MAX_PEOPLE = 1000, MAX_EACH = 30, MAX_COMPUTERS = 10000, BUSY = 4030
+/** Someone who said nothing for this long while news keeps coming is not looking. The page freezes much sooner by itself, this is for pages that do not. */
+export const ASLEEP = 65 * 60000, IDLE = 4031
 export const untilTomorrow = (now = Date.now()) => 864e5 - now % 864e5
 export class Budget {
   /** `store` has get, put, delete and list, all at once. It is written now and then, not each time: a nap may forget a few hundred messages, never more. */

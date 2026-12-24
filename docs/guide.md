@@ -165,9 +165,9 @@ Without Easelbot, a friend can still open the link in a browser, but then only y
 
 ### On all your devices
 
-This needs a small website that you [put online yourself](#running-the-website). Open the menu on the first page, press **Use anywhere**, then **Connect a phone**, and scan the code with your phone's camera. Your canvases open there, with no account and nothing to install. A code works once, within 30 minutes, and you can sign a phone out from the same window. Your projects stay on your computer, which has to be on with Easelbot open.
+Open the menu on the first page, press **Use anywhere**, then **Connect a phone**, and scan the code with your phone's camera. Your canvases open there, with no account and nothing to install. A code works once, within 30 minutes, and you can sign a phone out from the same window. Your projects stay on your computer, which has to be on with Easelbot open.
 
-Want to sign in from any device instead? Press **Use an account** and make one.
+Want to sign in from any device instead? Press **Use an account** and make one, then press **Your canvases** on [easelbot.com](https://easelbot.com).
 
 The website only passes sealed messages between your computer and your device, and keeps one locked box per account. Your password never leaves the browser, so it can't be reset. Whoever has it can use the AI on your computer, so choose a good one. You can sign an account out from your computer at any time, in the same window. When you use the website in a browser, its pages come from the website, so you do trust whoever runs it.
 
@@ -175,7 +175,7 @@ Links you send to people work from anywhere too. Choose **Same network** under S
 
 ### Running the website
 
-`relay/cloudflare` is the version for Cloudflare: `node scripts/site.mjs` gathers its files, and `wrangler deploy` in that folder puts it online. The Cloudflare version lets 1,000 people in at the same moment, 30 for each computer (`MAX_PEOPLE`, `MAX_EACH` in `wrangler.jsonc`). A page nobody touches for half an hour, or that is put away for five minutes, lets go of its line until someone is back. A daily limit (`PER_DAY`, `PER_ROOM`) keeps the bill from running away. At the limit, connections from outside stop until midnight UTC and Easelbot itself keeps working. `node relay/server.mjs` runs the same website on any server (`PORT`, `HOST`, `RELAY_HOME` for its data, `TRUST_PROXY=1` behind a proxy; it needs https). The address in `package.json` under `site` is the one every Easelbot uses without any setup; `EASELBOT_RELAY=https://your-address` picks another one.
+`relay/cloudflare` is the version for Cloudflare: `node scripts/site.mjs` gathers its files, and `wrangler deploy` in that folder puts it online. The Cloudflare version lets 1,000 people in at the same moment, 30 for each computer (`MAX_PEOPLE`, `MAX_EACH` in `wrangler.jsonc`). A page in a tab nobody sees freezes after a minute, and one nobody touches after ten (thirty while an AI is at work there). It costs nothing then and leaves room for someone else, and wakes up when they are back. A daily limit (`PER_DAY`, `PER_ROOM`) keeps the bill from running away. At the limit, connections from outside stop until midnight UTC and Easelbot itself keeps working. `node relay/server.mjs` runs the same website on any server (`PORT`, `HOST`, `RELAY_HOME` for its data, `TRUST_PROXY=1` behind a proxy; it needs https). The address in `package.json` under `site` is the one every Easelbot uses without any setup; `EASELBOT_RELAY=https://your-address` picks another one.
 
 Guests can never answer the AI's permission questions, open Setup, use a terminal, see files with keys in them, delete anything, or send requests on a canvas where the AI may do anything without asking. Sharing on the network ends when you turn it off or close Easelbot.
 

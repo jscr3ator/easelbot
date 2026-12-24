@@ -47,7 +47,7 @@ export function makePeople({ go, api, act, toast, view, shut, getMe, board, canv
   let look = 0
   /** `wait` is what the window waits for: a phone that scans the code, or an account being made on another page. */
   async function anywhere(wait) {
-    let s; try { s = await api('GET', '/people') } catch (e) { return toast(e.message) } const far = s.far, l = s.devices, host = far.url.replace(/^https?:\/\//, ''), was = l.map(d => d.id + d.at).join(), isAccount = d => d.name.startsWith('Account '), account = l.some(isAccount); clearTimeout(look)
+    let s; try { s = await api('GET', '/people') } catch (e) { return toast(e.message) } const far = s.far, l = s.devices, host = far.url.replace(/^https?:\/\//, '') + '/open', was = l.map(d => d.id + d.at).join(), isAccount = d => d.name.startsWith('Account '), account = l.some(isAccount); clearTimeout(look)
     const join = async e => { const b = e.currentTarget, tab = window.open('about:blank', '_blank'); b.disabled = true; try { const { link } = await act('POST', '/far', { account: true }); if (tab) tab.location.href = link; else location.assign(link); anywhere({}) } catch { tab?.close(); b.disabled = false } }
     const phone = async e => { const b = e.currentTarget; b.disabled = true; try { const { link } = await act('POST', '/far', { phone: true }), { qr } = await import('/qr.js'); await anywhere({ link, code: qr(link, 'Code for your phone') }) } catch { b.disabled = false } }
     const btn = (words, onclick, main) => el('button', { type: 'button', class: 'btn' + (main ? ' main' : ''), onclick }, words), head = words => el('header', {}, el('h2', {}, words), el('button', { type: 'button', class: 'ic', 'aria-label': 'Close', title: 'Close', onclick: () => box.close() }, icon('x')))

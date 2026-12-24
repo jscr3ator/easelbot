@@ -381,3 +381,9 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;min-height:4
 @media(max-width:760px){.set-r small{-webkit-line-clamp:5}}
 @media(max-width:560px){.cw-g{grid-template-columns:1fr 1fr;gap:10px}.cw-o{padding:16px 14px 10px}.cw footer{padding:0 12px 12px 14px}}
 @media(max-width:380px){#find{width:112px}#chips{flex-wrap:nowrap}}
+
+/* Frozen: the canvas stays in sight, without colour, until someone is back. */
+.veil{position:fixed;inset:0;z-index:210;display:grid;place-items:center;padding:20px;background:light-dark(#eef0f0c9,#111213cf);cursor:pointer;animation:veil .35s both}.veil>div{display:grid;justify-items:center;gap:8px;max-width:400px;padding:32px 34px 30px;border-radius:22px;background:var(--panel);box-shadow:var(--shadow),0 0 0 1px var(--line);text-align:center;cursor:default}.veil b{font-size:21px;font-weight:600;letter-spacing:-.02em}.veil p{margin:0;font-size:16px;line-height:1.5;color:var(--soft)}.veil .btn{margin-top:12px;height:46px;padding:0 24px}
+.nap{width:64px;height:50px;margin-bottom:10px;border-radius:13px;background:var(--pencil);display:flex;align-items:center;justify-content:center;gap:12px;transform:rotate(-8deg);animation:nap 3.6s ease-in-out infinite}.nap i{width:12px;height:6px;border:solid #fff;border-width:0 0 3px;border-radius:0 0 12px 12px}
+.frozen>:not(.veil){filter:grayscale(1)}.frozen>:not(.veil),.frozen>:not(.veil) *{animation-play-state:paused!important}
+@keyframes veil{from{opacity:0}}@keyframes nap{50%{transform:rotate(-8deg) scale(1.04,.96)}}@media(prefers-reduced-motion:reduce){.veil,.nap{animation:none}}

@@ -1,10 +1,10 @@
 // The same website as relay/server.mjs, for Cloudflare. A Room passes sealed bytes on, an Account keeps one locked box. Neither can read what is inside.
 import { DurableObject } from 'cloudflare:workers'
 import { Accounts } from '../accounts.mjs'
-import { BUSY, BYTES_GUEST, BYTES_HOST, Budget, LINE, MAX_COMPUTERS, MAX_EACH, MAX_PEOPLE, MOST_GUEST, MOST_HOST, OVER, PER_DAY, PER_ROOM, allowance, hallOf, place, roomOf, untilTomorrow } from '../room.mjs'
-import { box, pageRules, boxRules, plain } from '../page.mjs'
+import { ASLEEP, BUSY, BYTES_GUEST, BYTES_HOST, Budget, IDLE, LINE, MAX_COMPUTERS, MAX_EACH, MAX_PEOPLE, MOST_GUEST, MOST_HOST, OVER, PER_DAY, PER_ROOM, allowance, hallOf, place, roomOf, untilTomorrow } from '../room.mjs'
+import { box, homeRules, pageRules, boxRules, plain } from '../page.mjs'
 const answer = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...plain } })
-const send = (w, v) => { try { w.send(v instanceof Uint8Array ? v : JSON.stringify(v)) } catch {} }, shut = (w, code = 1000) => { try { w.close(code) } catch {} }, spent = new WeakMap(), full = new Map()
+const safe = { 'strict-transport-security': 'max-age=15552000' }, send = (w, v) => { try { w.send(v instanceof Uint8Array ? v : JSON.stringify(v)) } catch {} }, shut = (w, code = 1000) => { try { w.close(code) } catch {} }, spent = new WeakMap(), spoke = new WeakMap(), full = new Map()
 /** Says “that was it for today” or “full right now” in a way the other side understands, without waking anything else. */
 const done = (code = OVER) => { const { 0: theirs, 1: mine } = new WebSocketPair(); mine.accept(); mine.close(code, 'limit'); return new Response(null, { status: 101, webSocket: theirs }) }
 /** Many computers wait here, each in a room of its own, and people knock at one of them. One hall costs the same with one room or a thousand, so sharing it keeps the bill small.
@@ -26,13 +26,13 @@ export class Room extends DurableObject {
   webSocketMessage(w, m) {
     const a = w.deserializeAttachment(), { room } = a; if (m.byteLength > 70004 || m.length > 2000) return shut(w); if (!spent.has(w)) spent.set(w, a.id ? allowance(MOST_GUEST, BYTES_GUEST) : allowance(MOST_HOST, BYTES_HOST)); if (!spent.get(w)(m.byteLength)) return shut(w)
     const over = this.budget.take(room); if (over) return this.end(over === 'all' ? null : room)
-    if (a.id) { const h = this.host(room); if (!h || typeof m === 'string') return shut(w); const b = new Uint8Array(m), x = new Uint8Array(b.length + 4); new DataView(x.buffer).setUint32(0, a.id); x.set(b, 4); return send(h, x) }
+    if (a.id) { spoke.set(w, Date.now()); const h = this.host(room); if (!h || typeof m === 'string') return shut(w); const b = new Uint8Array(m), x = new Uint8Array(b.length + 4); new DataView(x.buffer).setUint32(0, a.id); x.set(b, 4); return send(h, x) }
     if (typeof m === 'string') {
       let v; try { v = JSON.parse(m) } catch { return shut(w) }
       if (!a.ok) { if (typeof v?.secret !== 'string' || !/^[0-9a-f]{64}$/.test(v.secret) || roomOf(v.secret) !== room) return shut(w); for (const [o] of this.lines('host', room)) if (o !== w) shut(o); for (const [g] of this.lines('guest', room)) shut(g); w.serializeAttachment({ ...a, ok: true }); return send(w, { room }) }
       if (Number.isInteger(v?.close)) for (const g of this.ctx.getWebSockets(room + v.close)) shut(g); return
     }
-    if (!a.ok) return shut(w); const b = new Uint8Array(m); if (b.length < 5) return; const g = this.ctx.getWebSockets(room + new DataView(m).getUint32(0))[0]; if (g) send(g, b.slice(4))
+    if (!a.ok) return shut(w); const b = new Uint8Array(m); if (b.length < 5) return; const g = this.ctx.getWebSockets(room + new DataView(m).getUint32(0))[0]; if (!g) return; if (!spoke.has(g)) spoke.set(g, Date.now()); if (Date.now() - spoke.get(g) > ASLEEP) return shut(g, IDLE); send(g, b.slice(4))
   }
   /** Everyone goes home until tomorrow, or only the people of one computer. */
   end(room) { for (const w of room ? [...this.ctx.getWebSockets('host' + room), ...this.ctx.getWebSockets('guest' + room)] : this.ctx.getWebSockets()) shut(w, OVER) }
@@ -51,6 +51,8 @@ export class Account extends DurableObject {
 export default {
   async fetch(q, env) {
     const u = new URL(q.url), path = u.pathname, ip = place(q.headers.get('cf-connecting-ip'))
+    // Nothing here is for reading along: a plain http address leads to the safe one.
+    if (u.protocol === 'http:' && !/^(localhost|127\.0\.0\.1)$/.test(u.hostname)) return Response.redirect('https://' + u.host + path + u.search, 301)
     const line = path.match(/^\/(host|v)\/([0-9a-f]{32})$/)
     if (line) { if (q.headers.get('upgrade') !== 'websocket') return new Response(null, { status: 426 }); const o = q.headers.get('origin'); if (o && (line[1] === 'host' || o !== u.origin)) return new Response(null, { status: 403 }); if (!(await env.LINES.limit({ key: ip })).success) return new Response(null, { status: 429 }); const hall = hallOf(line[2], env.HALLS), closed = k => (full.get(k) || 0) > Date.now(); if (closed(hall) || closed(line[2])) return done(); const r = await env.ROOMS.getByName(hall).fetch(q); if (r.status !== 429) return r; const why = await r.text(); if (why === 'busy') return done(BUSY); if (full.size > 5000) full.clear(); full.set(why === 'all' ? hall : line[2], Date.now() + untilTomorrow()); return done() }
     if (q.method === 'POST' && /^\/(account\/(make|open|save)|online)$/.test(path)) {
@@ -59,8 +61,10 @@ export default {
       if (path === '/online') { const l = (Array.isArray(v?.rooms) ? v.rooms : []).filter(r => /^[0-9a-f]{32}$/.test(r)).slice(0, 20), halls = new Map(); for (const r of l) { const h = hallOf(r, env.HALLS); halls.set(h, [...(halls.get(h) || []), r]) } return answer({ on: (await Promise.all([...halls].map(([h, rooms]) => env.ROOMS.getByName(h).here(rooms)))).flat() }) }
       const name = String(v?.name || '').trim().toLowerCase().slice(0, 80); if (!name) return answer({ error: 'Type your account name.' }, 400); const [status, out] = await env.ACCOUNTS.getByName(name).deed(path.slice(9), v, ip); return answer(out, status)
     }
-    if (q.method !== 'GET' || path === '/page.html') return new Response(null, { status: 404 })
+    if (u.hostname.startsWith('www.')) return Response.redirect(`https://${u.hostname.slice(4)}${path}${u.search}`, 301)
+    if ((q.method !== 'GET' && !(q.method === 'HEAD' && path === '/')) || path === '/page.html' || path === '/home.html') return new Response(null, { status: 404 })
     if (path === '/box.html') return new Response(box, { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': boxRules, ...plain } })
-    const page = path === '/' || path === '/add' || /^\/r\/[0-9a-f]{32}$/.test(path), r = await env.ASSETS.fetch(new Request(new URL(page ? '/page.html' : path, u), { headers: q.headers })), h = new Headers(r.headers); for (const [k, x] of Object.entries(plain)) h.set(k, x); if (page) { h.set('content-security-policy', pageRules(u.host, u.protocol === 'https:')); h.set('cache-control', 'no-cache') } return new Response(r.body, { status: r.status, headers: h })
+    if (path === '/' && !u.hostname.endsWith('.workers.dev')) { const r = await env.ASSETS.fetch(new Request(new URL('/home.html', u), { headers: q.headers })); if (r.status !== 404) { const h = new Headers(r.headers); for (const [k, x] of Object.entries({ ...plain, ...safe, 'content-security-policy': homeRules, 'cache-control': 'no-cache, no-transform' })) h.set(k, x); return new Response(q.method === 'HEAD' ? null : r.body, { status: r.status, headers: h }) } }
+    const page = path === '/' || path === '/open' || path === '/add' || /^\/r\/[0-9a-f]{32}$/.test(path), r = await env.ASSETS.fetch(new Request(new URL(page ? '/page.html' : path, u), { headers: q.headers })), h = new Headers(r.headers); for (const [k, x] of Object.entries(plain)) h.set(k, x); if (page) { for (const [k, x] of Object.entries(safe)) h.set(k, x); h.set('content-security-policy', pageRules(u.host, u.protocol === 'https:')); h.set('cache-control', 'no-cache, no-transform') } return new Response(r.body, { status: r.status, headers: h })
   }
 }

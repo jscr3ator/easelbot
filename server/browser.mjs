@@ -3,7 +3,7 @@ import { repeated } from './results.mjs'
 import { getBrowser } from './shots.mjs'
 import { startGuard } from './guard.mjs'
 
-export const W = 1280, H = 800, scale = 0.75
+export const W = 1280, H = 800, scale = 0.75, PHONE = [390, 844]
 const wait = ms => new Promise(r => setTimeout(r, ms))
 const oneLine = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n)
 
@@ -22,7 +22,7 @@ const readView = () => {
 
 export class AgentBrowser {
   /** send(event) goes to whoever is watching; onPage(info) keeps a picture of each page visited. */
-  constructor({ ownPorts, ownURL, turn, send, onPage }) { Object.assign(this, { ownPorts, ownURL, turn, send, onPage, x: W / 2, y: H / 2, last: null, line: Promise.resolve() }) }
+  constructor({ ownPorts, ownURL, turn, send, onPage }) { Object.assign(this, { ownPorts, ownURL, turn, send, onPage, w: W, h: H, x: W / 2, y: H / 2, last: null, line: Promise.resolve() }) }
   /** One action at a time, in order. */
   run(fn) { const job = this.line.then(fn); this.line = job.catch(() => {}); clearTimeout(this.idle); this.idle = setTimeout(() => this.close(), 6e5); this.idle.unref?.(); return job }
 
@@ -36,8 +36,12 @@ export class AgentBrowser {
     }
     await this.use(await this.ctx.newPage()); return this.page
   }
+  /** Desktop or phone size, for this page and the ones it opens. */
+  async shape(phone) { const [w, h] = phone ? PHONE : [W, H], p = await this.page_(); if (this.w === w) return; Object.assign(this, { w, h, x: w / 2, y: h / 2 }); await p.setViewportSize({ width: w, height: h }) }
+  /** The live window always has the shape of a desktop. A phone stands in the middle of it, and so does everything pointed at. */
+  spot(x, y, box) { const k = Math.min(W / this.w, H / this.h), dx = (W - this.w * k) / 2, dy = (H - this.h * k) / 2; return { x: x * k + dx, y: y * k + dy, ...(box && { box: { x: box.x * k + dx, y: box.y * k + dy, width: box.width * k, height: box.height * k } }) } }
   async use(p) {
-    const old = this.cdp; this.page = p
+    const old = this.cdp; this.page = p; if (this.w !== W) await p.setViewportSize({ width: this.w, height: this.h }).catch(() => {})
     p.on('dialog', d => d.dismiss().catch(() => {}))
     p.on('framenavigated', f => { if (f === p.mainFrame() && p === this.page) this.where() })
     p.on('close', () => { if (p === this.page) this.page = this.ctx?.pages().at(-1) || null })
@@ -51,14 +55,14 @@ export class AgentBrowser {
     await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 62, maxWidth: W, maxHeight: H, everyNthFrame: 1 })
   }
   where() { this.url = this.page.url(); this.send({ type: 'where', url: this.url }) }
-  state() { return { cast: this.last, url: this.url, x: this.x, y: this.y } }
+  state() { return { cast: this.last, url: this.url, ...this.spot(this.x, this.y) } }
 
-  async open(url) {
+  async open(url, phone = false) {
     const own = url.trim().toLowerCase() === 'preview'; if (own && !(url = await this.ownURL?.())) throw new Error('There is no preview yet. Save a page first.')
     let u; try { u = new URL(/^[a-z][a-z\d+.-]*:/i.test(url) ? url : 'https://' + url) } catch { throw new Error('That is not a web address.') }
     if (!/^https?:$/.test(u.protocol)) throw new Error('Only http and https pages can be opened.')
     if (u.username || u.password) throw new Error('Addresses with a login in them are not allowed.')
-    const p = await this.page_(); this.send({ type: 'where', url: u.href, loading: true })
+    await this.shape(phone); const p = await this.page_(); this.send({ type: 'where', url: u.href, loading: true })
     const r = await p.goto(u.href, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(e => { throw new Error(/ERR_TUNNEL|ERR_PROXY/.test(e.message) ? 'That address could not be reached, or it is on a private network, which is not allowed.' : 'The page did not open: ' + oneLine(e.message, 140)) })
     await this.settle(); if (!own && (r?.status() !== 403 || await p.title())) await this.keep()
     return this.read(r && r.status() >= 400 ? `The site answered with status ${r.status()}.` : '')
@@ -67,7 +71,7 @@ export class AgentBrowser {
   async keep(note, target) {
     const p = this.page, png = await (target ? target.screenshot({ timeout: 8000 }) : p.screenshot({ timeout: 8000 })), box = target && await target.boundingBox()
     const elements = (await p.evaluate(readView).catch(() => [])).map(e => ({ ...e, x: e.x - Math.round(box?.x || 0), y: e.y - Math.round(box?.y || 0) }))
-    await this.onPage({ url: p.url(), title: oneLine(await p.title(), 120) || new URL(p.url()).hostname, png, w: Math.round(box?.width || W), h: Math.round(box?.height || H), note: note && oneLine(note, 300), elements })
+    await this.onPage({ url: p.url(), title: oneLine(await p.title(), 120) || new URL(p.url()).hostname, png, w: Math.round(box?.width || this.w), h: Math.round(box?.height || this.h), note: note && oneLine(note, 300), elements })
   }
   /** Long pages come in pieces: the piece around the scroll position, or only the lines that match `find`. */
   async read(note = '', find = '', { offset, full } = {}) {
@@ -101,11 +105,11 @@ export class AgentBrowser {
   /** Glides the visible cursor there first, then moves the real one. */
   async glide(l) {
     await l.scrollIntoViewIfNeeded(); const b = await l.boundingBox(); if (!b) throw new Error('That element is not visible.')
-    this.x = Math.max(0, Math.min(W, b.x + b.width / 2)); this.y = Math.max(0, Math.min(H, b.y + b.height / 2)); this.send({ type: 'cursor', x: this.x, y: this.y, do: 'move', box: b })
+    this.x = Math.max(0, Math.min(this.w, b.x + b.width / 2)); this.y = Math.max(0, Math.min(this.h, b.y + b.height / 2)); this.send({ type: 'cursor', do: 'move', ...this.spot(this.x, this.y, b) })
     await this.page.mouse.move(this.x, this.y, { steps: 12 }); await wait(480)
   }
   async click(ref) {
-    const l = await this.find(ref), before = this.page.url(); await this.glide(l); this.send({ type: 'cursor', x: this.x, y: this.y, do: 'click' })
+    const l = await this.find(ref), before = this.page.url(); await this.glide(l); this.send({ type: 'cursor', do: 'click', ...this.spot(this.x, this.y) })
     await l.click(); await wait(250); await this.settle(); if (this.page.url().split('#')[0] !== before.split('#')[0]) await this.keep()
     return this.read()
   }
@@ -113,13 +117,13 @@ export class AgentBrowser {
     const l = await this.find(ref), kind = await l.evaluate(e => `${e.type || ''} ${e.autocomplete || ''} ${e.name || ''} ${e.id || ''}`.toLowerCase()).catch(() => '')
     if (/password|passwd|\bcc-|card.?num|cvc|cvv|one-time-code|\botp\b|\bssn\b/.test(kind)) throw new Error('Passwords, codes and payment details can not be typed here. Tell the person instead.')
     text = String(text ?? ''); if (text.length > 2000) throw new Error('That is too much text for one field.')
-    const before = this.page.url(); await this.glide(l); this.send({ type: 'cursor', x: this.x, y: this.y, do: 'type' }); await l.click(); await l.fill('')
+    const before = this.page.url(); await this.glide(l); this.send({ type: 'cursor', do: 'type', ...this.spot(this.x, this.y) }); await l.click(); await l.fill('')
     if (text.length < 80) await l.pressSequentially(text, { delay: 28 }); else await l.fill(text)
     if (enter) { await this.page.keyboard.press('Enter'); await wait(300); await this.settle(); if (this.page.url().split('#')[0] !== before.split('#')[0]) await this.keep() }
     return this.read()
   }
   async scroll(way) {
-    const p = await this.page_(); this.send({ type: 'cursor', x: this.x, y: this.y, do: 'scroll' }); await p.mouse.move(this.x, this.y)
+    const p = await this.page_(); this.send({ type: 'cursor', do: 'scroll', ...this.spot(this.x, this.y) }); await p.mouse.move(this.x, this.y)
     for (let i = 0; i < 8; i++) { await p.mouse.wheel(0, way === 'up' ? -80 : 80); await wait(45) }
     await wait(250); return this.read()
   }
@@ -130,12 +134,12 @@ export class AgentBrowser {
     if (!full && this.cdp) {
       try {
         const { cssVisualViewport: view } = await this.cdp.send('Page.getLayoutMetrics')
-        const clip = { x: view.pageX, y: view.pageY, width: W, height: H, scale }
+        const clip = { x: view.pageX, y: view.pageY, width: this.w, height: this.h, scale: this.w === W ? scale : 1 }
         return (await this.cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 70, clip })).data
       } catch {} // Older Chromium: use the original screenshot.
     }
     return (await p.screenshot({ type: 'jpeg', quality: 70 })).toString('base64')
   }
   async pin(why, ref) { const p = await this.page_(); if (p.url() === 'about:blank') throw new Error('No page is open yet.'); const l = ref && await this.find(ref); if (l) await this.glide(l); await this.keep(why, l); return 'Pinned to the canvas.' }
-  async close() { clearTimeout(this.idle); const { ctx, guard } = this; this.ctx = this.page = this.cdp = this.guard = null; await ctx?.close().catch(() => {}); guard?.stop() }
+  async close() { clearTimeout(this.idle); const { ctx, guard } = this; this.w = W; this.h = H; this.ctx = this.page = this.cdp = this.guard = null; await ctx?.close().catch(() => {}); guard?.stop() }
 }

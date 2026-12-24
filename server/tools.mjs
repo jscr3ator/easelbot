@@ -6,7 +6,7 @@ export const toolNames = t => String(t || '').replace(/\bcanvas_(?=(browser|ease
 const s = (d, more) => ({ type: 'string', description: d, ...more }), ref = s('Latest ref e.g. e12'), full = { type: 'boolean' }, enter = { type: 'boolean' }
 const tool = (name, description, properties = {}, required = []) => ({ name, description, inputSchema: { type: 'object', properties, required, additionalProperties: false } })
 export const tools = [
-  tool('browser_open', 'Visible browser. Saves canvas picture, returns refs.', { url: s('URL or preview') }, ['url']),
+  tool('browser_open', 'Visible browser. Saves picture, returns refs.', { url: s('URL or preview'), phone: { type: 'boolean' } }, ['url']),
   tool('browser_read', 'Fresh refs. Optional line filter, character offset or full text.', { find: s(), offset: { type: 'integer', minimum: 0 }, full }),
   tool('browser_click', 'Click.', { ref }, ['ref']),
   tool('browser_type', 'Replace field, optionally press Enter. Never passwords or payment details.', { ref, text: s(), enter }, ['ref', 'text']),
@@ -29,7 +29,7 @@ export const appTools = [
   tool('app_look', 'Window image.', { full }),
 ]
 const actions = {
-  browser_open: (b, a) => b.open(String(a.url || '')), browser_read: (b, a) => b.read('', a.find, a), browser_click: (b, a) => b.click(a.ref), browser_type: (b, a) => b.type(a.ref, a.text, a.enter === true),
+  browser_open: (b, a) => b.open(String(a.url || ''), a.phone === true), browser_read: (b, a) => b.read('', a.find, a), browser_click: (b, a) => b.click(a.ref), browser_type: (b, a) => b.type(a.ref, a.text, a.enter === true),
   browser_scroll: (b, a) => b.scroll(a.direction), browser_back: b => b.back(), browser_pin: (b, a) => b.pin(String(a.why || ''), a.ref), browser_look: async (b, a) => imageResult(b.turn?.(), 'browser_look', await b.look(a.full === true), a.full),
 }
 /** Answers one JSON-RPC message, or returns null when no answer is due. */

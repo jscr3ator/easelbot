@@ -28,6 +28,11 @@ test('the cursor moves before it clicks, frames stream, and visited pages are ke
   const t = await b.run(() => b.read()); events.length = 0; const n = pages.length; assert.match(await b.run(() => b.click(ref(t, 'Next'))), /Second page/)
   assert.deepEqual(events.filter(e => e.type === 'cursor').map(e => e.do), ['move', 'click']); assert.ok(events.some(e => e.type === 'cast' && e.data.length > 1000)); assert.equal(pages.length, n + 1); assert.equal(pages.at(-1).title, 'Two'); const h = pages.at(-1).elements.find(e => e.tag === 'h1'); assert.equal(h.text, 'Second page'); assert.match(h.look, /32px, weight 700/)
 })
+test('a page can be looked at in phone size, in the middle of the live window, and the next one is a desktop again', async () => {
+  const at = `http://127.0.0.1:${port(own)}/`; events.length = 0; const t = await b.run(() => b.open(at, true)); assert.equal(await b.page.evaluate(() => innerWidth), 390); await b.run(() => b.click(ref(t, 'Next'))); assert.equal(await b.page.evaluate(() => innerWidth), 390, 'it stays a phone while it clicks'); assert.equal(pages.at(-1).w, 390)
+  const c = events.filter(e => e.type === 'cursor').at(-1), left = (1280 - 390 * 800 / 844) / 2; assert.ok(c.x > left && c.x < 1280 - left, 'the cursor points at the phone'); const jpg = Buffer.from(await b.run(() => b.look()), 'base64'), i = jpg.indexOf(Buffer.from([0xff, 0xc0])); assert.deepEqual([jpg.readUInt16BE(i + 7), jpg.readUInt16BE(i + 5)], [390, 844])
+  await b.run(() => b.open(at)); assert.equal(await b.page.evaluate(() => innerWidth), 1280)
+})
 test('long pages can be scrolled through and searched', async () => {
   const top = await b.run(() => b.open(`http://127.0.0.1:${port(own)}/long`)); assert.match(top, /Line number 0 of/); assert.doesNotMatch(top, /Far link/)
   const down = await b.run(() => b.scroll('down')); assert.notEqual(down.match(/Line number (\d+)/)[1], '0')

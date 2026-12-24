@@ -15,6 +15,7 @@ import { answer } from './tools.mjs'
 import { inside, list, read } from './files.mjs'
 import { makeTickets } from './tickets.mjs'
 import { hostname } from 'node:os'
+import { Count, counts } from './count.mjs'
 import { Far } from './far.mjs'
 import { Pace } from '../public/pace.js'
 import { Mates } from './mates.mjs'
@@ -109,7 +110,7 @@ const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 /** Changes whenever the interface does, so open tabs know to refresh themselves. */
 const version = () => Object.values(assets).filter(f => f.startsWith('public/')).map(f => Math.round(statSync(join(root, f)).mtimeMs).toString(36)).join('.')
 /** What the page shows about the program itself: a new version on its way, and the browser it takes pictures with. */
-const program = { desktop: process.env.EASELBOT_DESKTOP === '1' && !!process.send, update: null, browser: null }, aboutApp = () => ({ ...program, version: about.version, auto: setup.d.updates !== 'off' }), tellApp = () => emit({ type: 'app', app: aboutApp() })
+const program = { desktop: process.env.EASELBOT_DESKTOP === '1' && !!process.send, update: null, browser: null }, aboutApp = () => ({ ...program, version: about.version, auto: setup.d.updates !== 'off', count: counts() ? setup.d.count !== 'off' : undefined }), tellApp = () => emit({ type: 'app', app: aboutApp() })
 const ownBrowser = () => { program.browser = { percent: 0 }; tellApp(); fetchBrowser(percent => { program.browser = { percent }; tellApp() }).then(() => { program.browser = null; tellApp(); boards.browserHere() }, e => { program.browser = { failed: e.message, at: Date.now() }; tellApp(); boards.browserHere(e.message) }) }
 boards.needBrowser = () => { if (findBrowser()) return false; const b = program.browser; if (!(b?.percent >= 0) && !(Date.now() - b?.at < 60000)) ownBrowser(); return true }
 const hasGit = spawnSync('git', ['--version'], { stdio: 'ignore' }).status === 0 // a new Mac has a git that only says it is missing
@@ -165,7 +166,7 @@ const handle = net => async (q, r) => {
     if (m === 'GET' && path === '/api/state') return json(r, { at: stamp, boards: new URL(q.url, 'http://x').searchParams.has('me') ? [] : boards.all().filter(b => !removing.has(b.id) && sees(who, b.id)).map(b => who ? shown(b) : b), folders: who ? [] : boards.folders, crew: who ? [] : crew.list, looks: who ? [] : looks.list, version: version(), me: who ? { ...people.card(who), owner: people.owner } : { ...self(), named: !!people.owner, away: !!net, app: aboutApp(), missing: [!hasGit && 'git'].filter(Boolean) } })
     if (m === 'POST' && path === '/api/app' && !net) { // the program itself
       const b = await body(q); if (b.do === 'browser') { if (!findBrowser() && !(program.browser?.percent >= 0)) ownBrowser(); return json(r, aboutApp()) } if (!program.desktop) return json(r, { error: 'Only the downloaded app updates itself.' }, 409)
-      if (b.do === 'auto') { if (b.on) delete setup.d.updates; else setup.d.updates = 'off'; setup.save(); process.send({ auto: !!b.on }) } else if (b.do === 'check') { program.update = { state: 'looking' }; process.send({ check: true }) } else if (b.do === 'install') process.send(program.update?.state === 'page' ? { page: true } : { install: true }); tellApp(); return json(r, aboutApp())
+      if (b.do === 'count') { if (b.on) delete setup.d.count; else setup.d.count = 'off'; setup.save() } else if (b.do === 'auto') { if (b.on) delete setup.d.updates; else setup.d.updates = 'off'; setup.save(); process.send({ auto: !!b.on }) } else if (b.do === 'check') { program.update = { state: 'looking' }; process.send({ check: true }) } else if (b.do === 'install') process.send(program.update?.state === 'page' ? { page: true } : { install: true }); tellApp(); return json(r, aboutApp())
     }
     if (path === '/api/far' && !net) { // reaching this computer from anywhere
       if (m === 'GET') return json(r, far.about); const b = await body(q)
@@ -338,5 +339,6 @@ let quitting = false
 async function quit(code = 0) { if (quitting) return; quitting = true; studio.close(); try { boards.flush() } catch (e) { console.error(e.message) } far.close(); oc.stop(); programs.stop(); await Promise.all([...(boards.windows?.values() || []), ...(boards.exts?.values() || [])].map(w => w.close())).catch(() => {}); stopAllDev(); await closeBrowser(); process.exit(code) }
 ready = true; for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => quit())
 if (process.connected) process.on('disconnect', () => quit()) // the app's window is gone
+if (counts()) new Count({ home, site: about.site, version: about.version, allowed: () => setup.d.count !== 'off' }).start()
 if (program.desktop) { process.on('message', m => { if (m?.update) { program.update = m.update; tellApp() } }); process.send({ auto: setup.d.updates !== 'off' }) }
 if (!findBrowser()) ownBrowser()

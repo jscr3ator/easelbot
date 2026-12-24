@@ -1,9 +1,18 @@
 // The same website as relay/server.mjs, for Cloudflare. A Room passes sealed bytes on, an Account keeps one locked box. Neither can read what is inside.
 import { DurableObject } from 'cloudflare:workers'
 import { Accounts } from '../accounts.mjs'
+import { ups } from '../count.mjs'
 import { ASLEEP, BUSY, BYTES_GUEST, BYTES_HOST, Budget, IDLE, LINE, MAX_COMPUTERS, MAX_EACH, MAX_PEOPLE, MOST_GUEST, MOST_HOST, OVER, PER_DAY, PER_ROOM, allowance, hallOf, place, roomOf, untilTomorrow } from '../room.mjs'
 import { box, homeRules, pageRules, boxRules, plain } from '../page.mjs'
 const answer = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...plain } })
+/** A film goes out in the parts the browser asks for. The file store only sends whole files, without saying how long they are, and Safari does not play those. scripts/site.mjs writes the lengths down. */
+let sizes; async function clip(q, u, env) {
+  const get = p => env.ASSETS.fetch(new Request(new URL(p, u))), r = await get(u.pathname), size = r.status === 200 && (sizes ||= await get('/film/sizes.json').then(x => x.ok ? x.json() : null))?.[u.pathname.slice(6)]; if (!size) return new Response(null, { status: 404 })
+  const h = { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=604800', ...plain }, m = (q.headers.get('range') || '').match(/^bytes=(\d*)-(\d*)$/); if (!m || !(m[1] + m[2])) return new Response(r.body, { headers: { ...h, 'content-length': String(size) } })
+  let skip = m[1] ? +m[1] : Math.max(0, size - m[2]), end = m[1] && m[2] ? Math.min(+m[2], size - 1) : size - 1, left = end - skip + 1; if (left < 1) return new Response(null, { status: 416, headers: { ...h, 'content-range': `bytes */${size}` } })
+  const part = { ...h, 'content-range': `bytes ${skip}-${end}/${size}`, 'content-length': String(left) }, cut = new TransformStream({ transform(c, out) { if (skip >= c.length) { skip -= c.length; return } c = c.subarray(skip, skip + left); skip = 0; left -= c.length; out.enqueue(c); if (!left) out.terminate() } })
+  const body = r.body.pipeThrough(cut); return new Response(globalThis.FixedLengthStream ? body.pipeThrough(new FixedLengthStream(+part['content-length'])) : body, { status: 206, headers: part })
+}
 const safe = { 'strict-transport-security': 'max-age=15552000' }, send = (w, v) => { try { w.send(v instanceof Uint8Array ? v : JSON.stringify(v)) } catch {} }, shut = (w, code = 1000) => { try { w.close(code) } catch {} }, spent = new WeakMap(), spoke = new WeakMap(), full = new Map()
 /** Says “that was it for today” or “full right now” in a way the other side understands, without waking anything else. */
 const done = (code = OVER) => { const { 0: theirs, 1: mine } = new WebSocketPair(); mine.accept(); mine.close(code, 'limit'); return new Response(null, { status: 101, webSocket: theirs }) }
@@ -55,6 +64,8 @@ export default {
     if (u.protocol === 'http:' && !/^(localhost|127\.0\.0\.1)$/.test(u.hostname)) return Response.redirect('https://' + u.host + path + u.search, 301)
     const line = path.match(/^\/(host|v)\/([0-9a-f]{32})$/)
     if (line) { if (q.headers.get('upgrade') !== 'websocket') return new Response(null, { status: 426 }); const o = q.headers.get('origin'); if (o && (line[1] === 'host' || o !== u.origin)) return new Response(null, { status: 403 }); if (!(await env.LINES.limit({ key: ip })).success) return new Response(null, { status: 429 }); const hall = hallOf(line[2], env.HALLS), closed = k => (full.get(k) || 0) > Date.now(); if (closed(hall) || closed(line[2])) return done(); const r = await env.ROOMS.getByName(hall).fetch(q); if (r.status !== 429) return r; const why = await r.text(); if (why === 'busy') return done(BUSY); if (full.size > 5000) full.clear(); full.set(why === 'all' ? hall : line[2], Date.now() + untilTomorrow()); return done() }
+    // How many people there are. Only easelbot.com has a table for it, see scripts/online.sh.
+    if (path === '/count') { if (q.method !== 'POST' || !env.COUNTS) return new Response(null, { status: 404 }); if (q.headers.get('origin')) return new Response(null, { status: 403 }); if (!(await env.ASKS.limit({ key: ip })).success) return new Response(null, { status: 429 }); if (!(+q.headers.get('content-length') <= 300)) return new Response(null, { status: 413 }); let l; try { l = ups(await q.json()) } catch {} if (!l) return new Response(null, { status: 400 }); const up = env.COUNTS.prepare('INSERT INTO people (day, what, n) VALUES (?, ?, 1) ON CONFLICT (day, what) DO UPDATE SET n = n + 1'); await env.COUNTS.batch(l.map(x => up.bind(...x))); return new Response(null, { status: 204 }) }
     if (q.method === 'POST' && /^\/(account\/(make|open|save)|online)$/.test(path)) {
       const from = q.headers.get('sec-fetch-site'); if (from && from !== 'same-origin') return answer({ error: 'Not from here.' }, 403); if (!(await env[path === '/account/make' ? 'NEW' : 'ASKS'].limit({ key: ip })).success) return answer({ error: 'Too many tries. Wait a minute.' }, 429)
       if (+q.headers.get('content-length') > 1e5) return answer({ error: 'That is too large.' }, 413); const s = await q.text(); if (s.length > 1e5) return answer({ error: 'That is too large.' }, 413); let v; try { v = JSON.parse(s) } catch { return answer({ error: 'Could not read that.' }, 400) }
@@ -62,6 +73,7 @@ export default {
       const name = String(v?.name || '').trim().toLowerCase().slice(0, 80); if (!name) return answer({ error: 'Type your account name.' }, 400); const [status, out] = await env.ACCOUNTS.getByName(name).deed(path.slice(9), v, ip); return answer(out, status)
     }
     if (u.hostname.startsWith('www.')) return Response.redirect(`https://${u.hostname.slice(4)}${path}${u.search}`, 301)
+    if (path.startsWith('/film/') && q.method === 'GET') return clip(q, u, env)
     if ((q.method !== 'GET' && !(q.method === 'HEAD' && path === '/')) || path === '/page.html' || path === '/home.html') return new Response(null, { status: 404 })
     if (path === '/box.html') return new Response(box, { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': boxRules, ...plain } })
     if (path === '/' && !u.hostname.endsWith('.workers.dev')) { const r = await env.ASSETS.fetch(new Request(new URL('/home.html', u), { headers: q.headers })); if (r.status !== 404) { const h = new Headers(r.headers); for (const [k, x] of Object.entries({ ...plain, ...safe, 'content-security-policy': homeRules, 'cache-control': 'no-cache, no-transform' })) h.set(k, x); return new Response(q.method === 'HEAD' ? null : r.body, { status: r.status, headers: h }) } }

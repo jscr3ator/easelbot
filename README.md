@@ -21,7 +21,7 @@ See what your AI is making, while it makes it.
 
 ### Start
 
-**[Download Easelbot](../../releases/latest)** for Windows, Mac or Linux, and open it. It finds the AI programs you have and uses the plan you already pay for.
+**[Download Easelbot](../../releases/latest)** for Windows, Mac or Linux, and open it. There is also an [app for Android](android/README.md), to follow along from your phone. It finds the AI programs you have and uses the plan you already pay for.
 
 You need one AI program: [Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex), [OpenCode](https://opencode.ai) or [one of about 20 others](docs/guide.md#using-other-ai-programs). You also need [Git](https://git-scm.com/downloads). Pictures are taken with the Chrome, Chromium or Edge you have; without one, Easelbot gets its own small browser.
 
@@ -35,5 +35,10 @@ npm start
 ```
 
 </details>
+
+### What easelbot.com knows
+
+* **How many people there are.** Once a day the app says it was used, on which system and in which version, and whether that was the first time this week, this month or ever. No name, no ID and nothing about your projects, so nobody can follow you from one day to the next. Switch it off under Preferences, or set `DO_NOT_TRACK=1`. [This is all of it](relay/count.mjs).
+* **Nothing about your work.** What you share is encrypted between your devices. The website passes it on and cannot read it.
 
 <sub>Free and open source under the [MIT licence](LICENSE). The photos in the Sift example come from [Unsplash](https://unsplash.com/license) and stay under its licence. Easelbot is not connected to OpenCode, Anthropic, OpenAI or any other company named here.</sub>

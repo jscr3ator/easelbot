@@ -1,6 +1,7 @@
 // The people you invite: who they are, which canvases they see, and what they may do. Whatever is not on the list here is refused.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { saved } from './saved.mjs'
+import { renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { makeTickets } from './tickets.mjs'
 const bad = (m, status = 400) => Object.assign(new Error(m), { status }), hash = s => createHash('sha256').update(String(s)).digest('hex')
@@ -13,8 +14,8 @@ export const secretFile = p => String(p).split(/[\\/]/).some(x => /^\.git$/i.tes
 
 export class People {
   constructor(home) {
-    this.file = join(home, 'people.json'); this.tickets = new Map(); let d = {}
-    if (existsSync(this.file)) d = JSON.parse(readFileSync(this.file, 'utf8')); this.owner = d.owner || ''; this.list = d.list || []; this.devices = d.devices || []
+    this.file = join(home, 'people.json'); this.tickets = new Map()
+    const d = saved(this.file, {}, d => [d.list, d.devices].every(l => l === undefined || Array.isArray(l) && l.every(p => p && typeof p === 'object'))); this.owner = d.owner || ''; this.list = d.list || []; this.devices = d.devices || []
   }
   save(list = this.list) { writeFileSync(this.file + '.tmp', JSON.stringify({ owner: this.owner, list, devices: this.devices }), { mode: 0o600 }); renameSync(this.file + '.tmp', this.file) }
   /** What others may know about someone. Never the key. */

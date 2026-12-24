@@ -17,8 +17,9 @@ let getting = null
 export function fetchBrowser(tell = () => {}) {
   return getting ??= new Promise((ok, no) => {
     const cli = join(dirname(createRequire(import.meta.url).resolve('playwright-core/package.json')), 'cli.js'), c = spawn(process.execPath, [cli, 'install', 'chromium-headless-shell'], { env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: mine, ELECTRON_RUN_AS_NODE: '1' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }); let last = -1, said = ''
-    const hear = d => { said = (said + d).slice(-600); const p = Number([...String(d).matchAll(/(\d+)% of/g)].at(-1)?.[1] ?? -1); if (p > last) tell(last = p) }; c.stdout.on('data', hear); c.stderr.on('data', hear); c.on('error', no); process.once('exit', () => c.kill())
-    c.on('exit', () => { const at = ownBrowser(); if (at) { for (const d of readdirSync(mine)) if (d.startsWith('ffmpeg')) rmSync(join(mine, d), { recursive: true, force: true }); return ok(at) } // that part is for videos, which nothing here makes
+    const hear = d => { said = (said + d).slice(-600); const p = Number([...String(d).matchAll(/(\d+)% of/g)].at(-1)?.[1] ?? -1); if (p > last) tell(last = p) }; c.stdout.on('data', hear); c.stderr.on('data', hear); const stop = () => c.kill(); process.once('exit', stop)
+    c.on('error', e => { process.off('exit', stop); no(e) })
+    c.on('exit', () => { process.off('exit', stop); const at = ownBrowser(); if (at) { for (const d of readdirSync(mine)) if (d.startsWith('ffmpeg')) rmSync(join(mine, d), { recursive: true, force: true }); return ok(at) } // that part is for videos, which nothing here makes
       console.error(said); no(new Error('Easelbot could not get its browser. Check your internet and try again, or install Chrome.')) })
   }).finally(() => { getting = null })
 }

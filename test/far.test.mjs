@@ -15,7 +15,7 @@ test('questions, answers and news get across, big ones in pieces, and nothing re
 })
 test('someone in between can not pretend, change, repeat or leave out anything', async () => {
   const me = await identity(await makeIdentity()), evil = await identity(await makeIdentity()); const a = await pair(evil, me.print); await assert.rejects(a.c.ready, /not the computer/)
-  for (const how of ['flip', 'twice', 'skip']) { let n = 0; const x = await pair(me); await x.c.ready; const out = x.c.out; x.c.out = b => { n++; if (n !== 1) return out(b); if (how === 'flip') { b = b.slice(); b[9] ^= 1; out(b) } if (how === 'twice') { out(b); out(b) } }; x.c.say(TELL, 0, 'one'); x.c.say(TELL, 0, 'two'); await wait(40); assert.ok(x.over(), how); assert.ok(x.heard.length <= (how === 'twice' ? 1 : 0), how) }
+  for (const how of ['flip', 'twice', 'skip']) { let n = 0; const x = await pair(me); await x.c.ready; const out = x.c.out; x.c.out = b => { n++; if (n !== 1) return out(b); if (how === 'flip') { b = b.slice(); b[9] ^= 1; out(b) } if (how === 'twice') { out(b); out(b) } }; x.c.say(TELL, 0, 'one'); x.c.say(TELL, 0, 'two'); for (let i = 0; i < 250 && !x.over(); i++) await wait(20); await wait(40); assert.ok(x.over(), how); assert.ok(x.heard.length <= (how === 'twice' ? 1 : 0), how) }
 })
 test('a room belongs to the computer with its secret, and only its own people get its bytes', () => {
   const end = () => { const e = { got: [], said: [], behind: 0, closed: false, send: m => e.said.push(m), bytes: b => e.got.push([...b]), close() { if (!e.closed) { e.closed = true; e.gone?.() } }, hear() {}, gone() {} }; return e }

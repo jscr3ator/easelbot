@@ -39,6 +39,7 @@ npm start
 ### What easelbot.com knows
 
 * **How many people there are.** Once a day the app says it was used, on which system and in which version, and whether that was the first time this week, this month or ever. No name, no ID and nothing about your projects, so nobody can follow you from one day to the next. Switch it off under Preferences, or set `DO_NOT_TRACK=1`. [This is all of it](relay/count.mjs).
+* **How much one internet address uses today.** Only while you share, scrambled, and forgotten the next day. That way one person can't take everyone's place.
 * **Nothing about your work.** What you share is encrypted between your devices. The website passes it on and cannot read it.
 
 <sub>Free and open source under the [MIT licence](LICENSE). The photos in the Sift example come from [Unsplash](https://unsplash.com/license) and stay under its licence. Easelbot is not connected to OpenCode, Anthropic, OpenAI or any other company named here.</sub>

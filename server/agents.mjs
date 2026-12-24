@@ -30,8 +30,8 @@ class Talker extends Claude {
   path() { return this.bin || (this.found ??= where(this.program)) }
   start(dir) {
     const bin = this.path(); if (!bin) throw bad(`${this.name} is not installed on this computer.`)
-    const child = launch(bin, this.args, { cwd: dir, env: environment(), stdio: ['pipe', 'pipe', 'pipe'] }), r = { child, n: 0, wait: new Map(), err: '', busy: false, asks: new Map(), sent: new Set(), names: new Map(), calls: new Map(), line: [] }; let buf = ''
-    child.stdout.on('data', d => { buf += d; for (let i; (i = buf.indexOf('\n')) >= 0;) { const l = buf.slice(0, i); buf = buf.slice(i + 1); let m; try { m = JSON.parse(l) } catch { continue } if (m && typeof m === 'object') try { this.got(r, m) } catch (e) { console.error(this.name + ':', e.message) } } if (buf.length > 6e7) buf = '' })
+    const child = launch(bin, this.args, { cwd: dir, detached: true, env: environment(), stdio: ['pipe', 'pipe', 'pipe'] }), r = { child, n: 0, wait: new Map(), err: '', busy: false, asks: new Map(), sent: new Set(), names: new Map(), calls: new Map(), line: [] }; let buf = ''
+    child.stdout.setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\n')) >= 0;) { const l = buf.slice(0, i); buf = buf.slice(i + 1); let m; try { m = JSON.parse(l) } catch { continue } if (m && typeof m === 'object') try { this.got(r, m) } catch (e) { console.error(this.name + ':', e.message) } } if (buf.length > 6e7) buf = '' })
     child.stderr.on('data', d => { r.err = (r.err + d).slice(-1500) }); child.stdin.on('error', () => {}); child.on('error', e => { r.err = e.message })
     child.on('close', () => { r.dead = true; for (const w of r.wait.values()) w(null, new Error(r.err || `${this.name} closed by itself.`)); r.wait.clear(); if (r.sid && this.runs.get(r.sid) === r) this.runs.delete(r.sid); if (r.busy) this.over(r, r.stopped ? 'interrupted' : 'failed', said(this.name, r.err || `${this.name} closed by itself. Try again.`)) }); return r
   }
@@ -89,7 +89,7 @@ export class Codex extends Talker {
     const input = [{ type: 'text', text: say }, ...pics.map(p => ({ type: 'image', url: `data:${p.source.media_type};base64,${p.source.data}` }))]
     if (!r.turn) await this.begins(r, input)
     else await this.rpc(r, 'turn/steer', { threadId: r.s.thread, expectedTurnId: r.turn, input }).catch(async () => { // it can't take this now, or it finished just before this arrived
-      while (!r.turn && r.busy && !r.dead) await new Promise(ok => setTimeout(ok, 15)); if (r.turn) return void r.line.push(input); if (r.dead) throw new Error(r.err || 'closed')
+      while (!r.turn && r.busy && !r.dead) await new Promise(ok => setTimeout(ok, 15)); if (r.stopped) return; if (r.turn) return void r.line.push(input); if (r.dead) throw new Error(r.err || 'closed')
       clearTimeout(r.idle); r.stopped = false; r.busy = true; this.say(r, 'session.execution.started'); await this.begins(r, input)
     })
     this.say(r, 'session.inbox.delivered', { inboxID: mid })
@@ -98,7 +98,7 @@ export class Codex extends Talker {
   async begins(r, input) {
     r.turn = 'starting'; try { const { turn } = await this.rpc(r, 'turn/start', { threadId: r.s.thread, ...(r.s.effort && { effort: r.s.effort }), summary: 'auto', input }); if (r.turn === 'starting') r.turn = turn.id; if (r.stopped) this.interrupt(r) } catch (e) { if (r.turn === 'starting') r.turn = null; throw e }
   }
-  interrupt(r) { if (r.turn && r.turn !== 'starting') this.rpc(r, 'turn/interrupt', { threadId: r.s.thread, turnId: r.turn }).catch(() => {}) }
+  interrupt(r) { r.line = []; if (r.turn && r.turn !== 'starting') this.rpc(r, 'turn/interrupt', { threadId: r.s.thread, turnId: r.turn }).catch(() => {}) }
   /** What an item is called and holds, the way the rest of Easelbot knows it. */
   parts(i) {
     if (i.type === 'commandExecution') return [[i.id, 'bash', { command: i.commandActions?.length === 1 && i.commandActions[0].command || unwrap(i.command) }]]
@@ -124,7 +124,7 @@ export class Codex extends Talker {
       const out = i.type === 'commandExecution' ? text((i.aggregatedOutput || '') + (i.exitCode ? `\nExit code: ${i.exitCode}` : '')) : i.type === 'mcpToolCall' ? i.error ? text(i.error.message) : i.result?.content || [] : []
       for (const x of this.parts(i)) { if (!r.names.has(r.sid + x[0])) this.called(r, ...x); this.came(r, x[0], ok, out) } return
     }
-    if (method === 'turn/completed' && (!r.turn || r.turn === 'starting' || p.turn.id === r.turn)) { r.turn = null; this.save(); const t = p.turn; if (r.line.length && t.status === 'completed' && !r.stopped) return void this.begins(r, r.line.splice(0).flat()).catch(e => this.done(r, 'failed', said(this.name, e.message))); return void this.done(r, t.status === 'completed' ? 'succeeded' : t.status === 'interrupted' ? 'interrupted' : 'failed', t.error && said(this.name, t.error.message)) }
+    if (method === 'turn/completed' && (!r.turn || r.turn === 'starting' || p.turn.id === r.turn)) { r.turn = null; if (!this.saveResult(r)) return; const t = p.turn; if (r.line.length && t.status === 'completed' && !r.stopped) return void this.begins(r, r.line.splice(0).flat()).catch(e => this.done(r, 'failed', said(this.name, e.message))); return void this.done(r, t.status === 'completed' ? 'succeeded' : t.status === 'interrupted' ? 'interrupted' : 'failed', t.error && said(this.name, t.error.message)) }
   }
   async asked(r, m) {
     const p = m.params || {}, yes = d => ({ decision: d === 'always' ? 'acceptForSession' : d === 'once' ? 'accept' : 'decline' })
@@ -215,14 +215,14 @@ export class Simple extends Talker {
   async state() { return { installed: !!this.path(), signedIn: true, models: this.path() ? [{ id: 'default', providerID: this.provider, name: this.name, capabilities: { tools: true, input: ['text'], output: ['text'] }, variants: [] }] : [] } }
   open(sid, s) { const had = this.runs.get(sid); if (had) return had; const r = { sid, s, busy: false, asks: new Map(), sent: new Set(), names: new Map(), line: [] }; this.runs.set(sid, r); return r }
   close(sid) { const r = this.runs.get(sid); if (!r) return; clearTimeout(r.idle); this.runs.delete(sid); r.busy = false; r.child?.kill() }
-  interrupt(r) { r.line = []; r.child?.kill() }
+  interrupt(r) { r.line = []; if (r.child) r.child.kill(); else this.over(r, 'interrupted') }
   async deliver(r, mid, say) {
     if (r.child) return void r.line.push([mid, say]); if (r.s.plan) return this.done(r, 'failed', `${this.name} can not be held to planning only. Turn off “Plan first”, or pick another model.`)
     if (!r.s.fine || r.s.careful) { const d = await this.wonder(r, { action: 'program', what: this.line.join(' '), key: 'Start:' + this.line.join(' ') }, `${this.name} works with your own rights, and Easelbot can not ask you before each step it takes.`); if (r.stopped) return; if (d === 'reject') return this.done(r, 'interrupted'); r.s.fine = true }
     this.say(r, 'session.inbox.delivered', { inboxID: mid }); const s = r.s, past = (s.past || []).slice(-6), known = commandHistory(past), ask = known + say, inline = this.line.some(x => x.includes('{ask}'))
-    const c = r.child = launch(this.path() || this.program, this.line.slice(1).map(x => x.replaceAll('{ask}', ask)), { cwd: s.dir, env: { ...environment(), NO_COLOR: '1', TERM: 'dumb' }, stdio: ['pipe', 'pipe', 'pipe'] }); let out = '', err = ''; this.say(r, 'session.text.started'); c.stdin.on('error', () => {}); c.stdin.end(inline ? '' : ask.replace(/\s*\n\s*/g, ' ') + '\n')
+    const c = r.child = launch(this.path() || this.program, this.line.slice(1).map(x => x.replaceAll('{ask}', ask)), { cwd: s.dir, detached: true, env: { ...environment(), NO_COLOR: '1', TERM: 'dumb' }, stdio: ['pipe', 'pipe', 'pipe'] }); let out = '', err = ''; this.say(r, 'session.text.started'); c.stdin.on('error', () => {}); c.stdin.end(inline ? '' : ask.replace(/\s*\n\s*/g, ' ') + '\n')
     c.stdout.setEncoding('utf8').on('data', d => { const t = d.replace(colours, ''); if (out.length < 2e5) out += t; this.say(r, 'session.text.delta', { delta: t }) }); c.stderr.on('data', d => { err = (err + d).slice(-1500) }); c.on('error', e => { err = e.message })
-    c.on('close', code => { r.child = null; const t = out.replace(/\r(?!\n)/g, '\n').replace(/\n{3,}/g, '\n\n').trim(); if (t) { this.say(r, 'session.text.ended', { text: t }); s.past = [...past, [say.slice(0, 1500), t.slice(0, 1500)]] } this.step(r, ['Bash']); this.save(); if (r.line.length && !r.stopped) return this.deliver(r, ...r.line.shift()); this.done(r, code === 0 ? 'succeeded' : 'failed', code !== 0 ? said(this.name, err.replace(colours, '') || `${this.name} stopped with a problem.`) : undefined) })
+    c.on('close', code => { r.child = null; if (!r.busy) return; const t = out.replace(/\r(?!\n)/g, '\n').replace(/\n{3,}/g, '\n\n').trim(); if (t) { this.say(r, 'session.text.ended', { text: t }); s.past = [...past, [say.slice(0, 1500), t.slice(0, 1500)]] } this.step(r, ['Bash']); if (!this.saveResult(r)) return; if (r.line.length && !r.stopped) return this.deliver(r, ...r.line.shift()); this.done(r, code === 0 ? 'succeeded' : 'failed', code !== 0 ? said(this.name, err.replace(colours, '') || `${this.name} stopped with a problem.`) : undefined) })
   }
 }
 
@@ -237,7 +237,14 @@ export class Programs {
   pick(method, path, body) { return this.list.find(x => x.takes(method, path, body)) }
   busy() { return Object.assign({}, ...this.list.map(x => x.busy())) }
   /** What can be used right now, without waiting for slow starters. */
-  async models() { return (await Promise.all(this.list.map(x => Promise.race([x.state().catch(() => ({})), new Promise(r => setTimeout(r, 6000, {}))])))).flatMap(s => s.models || []) }
+  async models() {
+    const read = async x => {
+      let timer
+      try { return await Promise.race([x.state(), new Promise(r => { timer = setTimeout(r, 6000, {}) })]) }
+      catch { return {} } finally { clearTimeout(timer) }
+    }
+    return (await Promise.all(this.list.map(read))).flatMap(s => s.models || [])
+  }
   stop() { for (const x of this.list) x.stop() }
 }
 

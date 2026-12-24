@@ -49,6 +49,16 @@ test('only so many people fit at once, and a place that comes free can be used',
     c.env.MAX_COMPUTERS = '2'; assert.equal((await host('9'.repeat(64))).code, 4030); const again = await host(a); assert.equal(again.readyState, 1, 'a computer that comes back keeps its place'); again.close()
   } finally { for (const k of ['MAX_EACH', 'MAX_PEOPLE', 'MAX_COMPUTERS']) delete c.env[k]; A.close(); B.close() }
 })
+test('one address can not take every place, or everyone’s day', async () => {
+  const a = '4'.repeat(64), b = '5'.repeat(64), ip = n => ({ 'cf-connecting-ip': n }), code = w => new Promise(ok => { if (w.readyState === 3) return ok(w.code); w.addEventListener('close', e => ok(e.code)) })
+  const open = (path, first, from) => new Promise(ok => { const w = new WebSocket(`ws://${at}${path}`, { headers: ip(from) }); w.addEventListener('close', e => { w.code = e.code; ok(w) }); w.onopen = async () => { if (first) w.send(first); await wait(80); ok(w) } }), host = (s, from) => open('/host/' + roomOf(s), JSON.stringify({ secret: s }), from), guest = (s, from) => open('/v/' + roomOf(s), bytes(1), from)
+  c.env.MAX_EACH = '500'; const A = await host(a, '203.0.113.1'), B = await host(b, '203.0.113.2'), all = await Promise.all(Array.from({ length: 100 }, () => guest(a, '198.51.100.7')))
+  try {
+    assert.ok(all.every(w => w.readyState === 1)); assert.equal((await guest(b, '198.51.100.7')).code, 4030); const other = await guest(b, '198.51.100.8'); assert.equal(other.readyState, 1, 'everyone else still gets in')
+    c.env.PER_FROM = '50'; const loud = all[0], end = code(loud); for (let i = 0; i < 300 && loud.readyState === 1; i++) { loud.send(bytes(1)); if (i % 50 === 49) await wait(5) } assert.equal(await end, 4029); assert.equal(A.readyState, 1, 'the computer they knocked at stays'); assert.equal(other.readyState, 1)
+    other.send(bytes(2)); await wait(40); assert.equal(other.readyState, 1); assert.equal((await guest(b, '198.51.100.7')).code, 4029); const later = await guest(b, '198.51.100.9'); assert.equal(later.readyState, 1); later.close(); other.close()
+  } finally { delete c.env.MAX_EACH; delete c.env.PER_FROM; for (const w of [...all, A, B]) w.close() }
+})
 test('a day has a limit: for one computer first, then for the whole website, and tomorrow it works again', async () => {
   const a = '1'.repeat(64), b = '2'.repeat(64), code = w => new Promise(ok => { if (w.readyState === 3) return ok(w.code); w.addEventListener('close', e => ok(e.code)) }), open = (path, first) => new Promise(ok => { const w = new WebSocket(`ws://${at}${path}`); w.binaryType = 'arraybuffer'; w.got = []; w.onmessage = e => w.got.push(e.data); w.addEventListener('close', e => { w.code = e.code }); w.onopen = async () => { if (first) w.send(first); await wait(60); ok(w) } })
   const host = s => open('/host/' + roomOf(s), JSON.stringify({ secret: s })), hall = () => [...c.env.ROOMS.all.values()][0], real = Date.now; c.env.PER_ROOM = '90'

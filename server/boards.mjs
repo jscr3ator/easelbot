@@ -13,6 +13,7 @@ import { Shared } from '../public/text.js'
 import { answersIn, asksHow, changed, headline, moveOn, mull, planIn, reasoning, soFar, stagesIn, tell, withoutAnswers, withoutStages } from '../public/plain.js'
 import { about, collages, filesIn, pictureAt, pictureType } from './seen.mjs'
 import { Uploads } from './uploads.mjs'
+import { saved } from './saved.mjs'
 import { splitTurns } from './tidy.mjs'
 import { bringBack, copy, dropCopy, startHistory, tracked } from './changes.mjs'
 import { devScript, findLocalUrl, pageOf, resolvePreview, startDev, stillPage, needsServer, restartDev, serverFile } from './preview.mjs'
@@ -154,10 +155,10 @@ export class Boards {
   constructor({ home, oc, emit, reserved = () => [] }) {
     Object.assign(this, { home, oc, emit, reserved, boards: new Map(), bySession: new Map(), live: new Map(), delivered: new Set(), browsers: new Map(), watchers: new Map(), hooked: new Map(), cards: new Map(), timers: new Map(), shots: new Map(), uploads: new Uploads(home) })
     this.file = join(home, 'canvases.json'); mkdirSync(join(home, 'shots'), { recursive: true }); mkdirSync(join(home, 'projects'), { recursive: true })
-    let d = { boards: [], folders: [] }
-    if (existsSync(this.file)) d = JSON.parse(readFileSync(this.file, 'utf8'), (k, v) => k === 'by' && v?.id === 'loupe' ? { ...v, id: 'easelbot', name: 'Easelbot' } : v) // a damaged file should stop us, not be overwritten
-    this.folders = d.folders
+    const d = saved(this.file, { boards: [] }, d => Array.isArray(d.boards) && d.boards.every(b => Array.isArray(b?.turns)) && Array.isArray(d.folders ?? []), (k, v) => k === 'by' && v?.id === 'loupe' ? { ...v, id: 'easelbot', name: 'Easelbot' } : v)
+    this.folders = d.folders ?? []
     for (const b of d.boards) {
+      b.notes ??= []; b.frames ??= []; b.items ??= []
       if (b.status !== 'idle') b.status = 'stopped'
       b.asks = []; b.liveURL = null; if (b.devURL) { b.previewURL = null; delete b.devURL } if (b.goal?.state === 'active') b.goal.state = 'paused' // questions, addresses and servers from last time are gone
       for (const t of b.turns) for (const c of t.trail || []) { if (c.state === 'busy') c.state = 'failed'; if (c.state === 'ok') this.showPicture(b, c) }
@@ -293,7 +294,7 @@ export class Boards {
       if (l.length >= 12 || n >= most || (how === 'found' && l.some(s => at(s.url).split('/')[0] === k.split('/')[0]))) continue
       n++; const s = { url, title: title && !/^[\w.-]+\.[a-z]{2,}$/i.test(title) ? title : '', how, state: 'wait' }; l.push(s)
       if (b.trust === 'careful' || (how === 'source' && new URL(url).search)) { s.state = 'no'; continue } // asks first about every website, so none is opened on the side
-      ;(this.peek ??= new Peek()).look(url).then(x => { if (!this.boards.has(b.id)) return; if (x?.png) { s.shot = id(16); writeFileSync(join(this.home, 'shots', s.shot + '.png'), x.png); if (x.title) s.title = x.title } s.state = x?.gone ? 'gone' : x ? 'ok' : 'no'; this.touch(b) }, () => { s.state = 'no' })
+      ;(this.peek ??= new Peek()).look(url).then(x => { if (!this.boards.has(b.id)) return; if (x?.png) { s.shot = id(16); writeFileSync(join(this.home, 'shots', s.shot + '.png'), x.png); if (x.title) s.title = x.title } s.state = x?.gone ? 'gone' : x ? 'ok' : 'no'; this.touch(b) }).catch(() => { delete s.shot; s.state = 'no'; if (this.boards.has(b.id)) this.touch(b) })
     }
     if (!l.length) delete turn.sites
   }
@@ -327,8 +328,14 @@ export class Boards {
   /** Someone else's AI works here right now, so nobody can start something on top of it. */
   free(b) { const why = this.mates?.busy(b) || this.team?.shut(b); if (why) throw bad(why, 409) }
   all() { return [...this.boards.values()].filter(b => !b.hidden).map(b => this.view(b)) }
-  save() {
-    clearTimeout(this.saver); this.saver = setTimeout(() => this.flush(), 250)
+  save(delay = 250) {
+    clearTimeout(this.saver); this.saver = setTimeout(() => {
+      try { this.flush(); if (this.unsaved) { this.unsaved = false; this.emit({ type: 'saved' }) } }
+      catch (e) {
+        if (!this.unsaved) { this.unsaved = true; console.error('Could not save canvases:', e.message); this.emit({ type: 'unsaved' }) }
+        this.save(2000)
+      }
+    }, delay)
   }
   flush() { clearTimeout(this.saver); const t = this.file + '.tmp'; writeFileSync(t, JSON.stringify({ boards: [...this.boards.values()], folders: this.folders })); renameSync(t, this.file) }
   touch(b, now = false) {
@@ -679,7 +686,7 @@ export class Boards {
     this.live.delete(b.id); this.touch(b); this.measure(b); if (b.goal?.state !== 'active') this.team?.over(b, how).catch(e => console.error('team:', e.message)); if (b.app && how === 'done' && (b.changedAt || 0) > (b.seenAt || 0)) this.capture(b)
   }
   /** OpenCode closed by itself and is back. What was running is over, and it has to be told about the tools again. */
-  restarted() { this.hooked.clear(); this.setup?.put.clear(); for (const b of this.boards.values()) { b.asks = []; if (b.guarded) b.guarded = undefined; if (b.status === 'working') this.finish(b, 'failed', 'OpenCode closed by itself and was started again. Nothing you made is lost.') } }
+  restarted() { this.hooked.clear(); this.setup?.put.clear(); for (const b of this.boards.values()) { if (this.programs?.of(b.model?.providerID)) continue; b.asks = []; if (b.guarded) b.guarded = undefined; if (b.status === 'working') this.finish(b, 'failed', 'OpenCode closed by itself and was started again. Nothing you made is lost.') } }
 
   onEvent(e) {
     const d = e.data || {}, sid = d.sessionID || d.form?.sessionID

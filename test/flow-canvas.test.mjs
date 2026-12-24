@@ -15,7 +15,8 @@ test('draw on a real screenshot at minimum, intermediate and maximum zoom', asyn
     const x = Math.round(r.x + r.width / 2), y = Math.round(r.y + r.height / 2)
     await pic.dispatchEvent('wheel', { clientX: x, clientY: y, ctrlKey: true, deltaY: -Math.log(zoom / (r.width / 680 * 100)) / .0045 })
     near(parseInt(await p.innerText('#z-fit')), zoom)
-    const box = await pic.boundingBox(), tap = !(i % 2)
+    let box; while (!(box = await pic.boundingBox())) await p.waitForTimeout(20) // a newer picture may be taking its place right now
+    const tap = !(i % 2)
     await p.mouse.move(x, y); await p.mouse.down()
     if (!tap) await p.mouse.move(x + 48, y + 30, { steps: 8 })
     await p.mouse.up()

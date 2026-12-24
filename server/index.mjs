@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { damaged } from './saved.mjs'
 import { People, refuse, sees, secretFile } from './people.mjs'
 import { listen, report } from './report.mjs'
 import { createServer } from 'node:http'
@@ -37,21 +38,27 @@ import { Studio } from './studio.mjs'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const home = process.env.EASELBOT_HOME || join(root, 'data')
 let port = Number(process.env.PORT || 4747)
-mkdirSync(home, { recursive: true })
 const keyFile = join(home, 'access-key')
-if (!existsSync(keyFile)) writeFileSync(keyFile, randomBytes(24).toString('hex'), { mode: 0o600 })
-const key = readFileSync(keyFile, 'utf8').trim(), hash = s => createHash('sha256').update(s).digest()
+let key
+try {
+  mkdirSync(home, { recursive: true })
+  if (existsSync(keyFile)) key = readFileSync(keyFile, 'utf8').trim()
+  if (!key) { key = randomBytes(24).toString('hex'); writeFileSync(keyFile, key, { mode: 0o600 }) }
+} catch (e) {
+  console.error(e.code ? 'Easelbot cannot use its data folder. Check permissions and free space. ' + e.message : e.message); process.exit(1)
+}
+const hash = s => createHash('sha256').update(s).digest()
 const allowed = (a, k) => timingSafeEqual(hash(a || ''), hash('Bearer ' + k))
 
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(s, () => { if (!ready) process.exit(0) }); process.once('disconnect', () => { if (!ready) process.exit(0) }) // closed while still starting: nothing may stay behind
 let ready = false
-const oc = await startOpenCode({ cwd: home, note: join(home, 'opencode.json') }).catch(e => { if (e.missing) return withoutOpenCode(); console.error('\n  ' + e.message + '\n'); process.exit(1) })
+const oc = await startOpenCode({ cwd: home, note: join(home, 'opencode.json') }).catch(e => { if (!e.missing) console.error('OpenCode could not start:', e.message); return withoutOpenCode(!e.missing) })
 let joined = null
 const removing = new Map(), clients = new Set(), tickets = makeTickets(), people = new People(home)
 /** Everyone gets the news, a guest only about the canvases shared with them. */
 /** A canvas as a guest gets it: without where it lives on this computer. */
 const shown = b => ({ ...b, dir: basename(b.dir), offers: [], asks: b.asks.map(({ id }) => ({ id })), from: undefined, sessionID: undefined, fine: undefined, role: undefined, previewURL: undefined, liveURL: undefined })
-let stamp = Date.now(); const emit = m => { stamp++; if (m.type !== 'gone' && removing.has(m.board?.id || m.id)) return; if (m.board?.hidden || (m.id && boards.boards.get(m.id)?.hidden)) return joined?.heard(m); let s, g; const about = m.board?.id || (m.type === 'live' || m.type === 'gone' ? m.id : null); for (const c of clients) if (!c.person || (m.type !== 'folders' && m.type !== 'crew' && m.type !== 'looks' && m.type !== 'app' && (!about || sees(c.person, about)))) give(c, m, c.person && m.board ? g ??= pack({ ...m, board: shown(m.board) }) : s ??= pack(m)) }
+let stamp = Date.now(); const emit = m => { stamp++; if (m.type !== 'gone' && removing.has(m.board?.id || m.id)) return; if (m.board?.hidden || (m.id && boards.boards.get(m.id)?.hidden)) return joined?.heard(m); let s, g; const about = m.board?.id || (m.type === 'live' || m.type === 'gone' ? m.id : null); for (const c of clients) if (!c.person || (m.type !== 'folders' && m.type !== 'crew' && m.type !== 'looks' && m.type !== 'app' && m.type !== 'saved' && m.type !== 'unsaved' && (!about || sees(c.person, about)))) give(c, m, c.person && m.board ? g ??= pack({ ...m, board: shown(m.board) }) : s ??= pack(m)) }
 /** Someone far away gets the newest state a few times a second, everyone here gets every step. */
 const give = (c, m, s) => c.pace ? c.pace.say(m, s.text) : c.raw(s)
 const self = () => ({ id: 'owner', name: people.owner || 'Owner', color: '#6b7075', role: 'own' })
@@ -102,15 +109,15 @@ async function models() {
   }
 }
 const body = q => new Promise((ok, no) => {
-  let s = '', n = 0; q.on('data', c => { n += c.length; if (n > 1e6) { no(Object.assign(new Error('That is too large.'), { status: 413 })); q.destroy() } else s += c })
-  q.on('end', () => { try { const j = s ? JSON.parse(s) : {}; ok(j && typeof j === 'object' ? j : {}) } catch { no(Object.assign(new Error('Could not read that.'), { status: 400 })) } }).on('error', no)
+  const chunks = []; let n = 0; q.on('data', c => { if (n > 1e6) return; n += c.length; if (n > 1e6) no(Object.assign(new Error('That is too large.'), { status: 413 })); else chunks.push(c) })
+  q.on('end', () => { try { if (n > 1e6) return; const j = n ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}; ok(j && typeof j === 'object' ? j : {}) } catch { no(Object.assign(new Error('Could not read that.'), { status: 400 })) } }).on('error', no)
 })
 const json = (r, v, c = 200) => r.writeHead(c, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(v))
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' }
 /** Changes whenever the interface does, so open tabs know to refresh themselves. */
 const version = () => Object.values(assets).filter(f => f.startsWith('public/')).map(f => Math.round(statSync(join(root, f)).mtimeMs).toString(36)).join('.')
 /** What the page shows about the program itself: a new version on its way, and the browser it takes pictures with. */
-const program = { desktop: process.env.EASELBOT_DESKTOP === '1' && !!process.send, update: null, browser: null }, aboutApp = () => ({ ...program, version: about.version, auto: setup.d.updates !== 'off', count: counts() ? setup.d.count !== 'off' : undefined }), tellApp = () => emit({ type: 'app', app: aboutApp() })
+const program = { desktop: process.env.EASELBOT_DESKTOP === '1' && !!process.send, update: null, browser: null }, aboutApp = () => ({ ...program, damaged, unsaved: boards.unsaved, version: about.version, auto: setup.d.updates !== 'off', count: counts() ? setup.d.count !== 'off' : undefined }), tellApp = () => emit({ type: 'app', app: aboutApp() })
 const ownBrowser = () => { program.browser = { percent: 0 }; tellApp(); fetchBrowser(percent => { program.browser = { percent }; tellApp() }).then(() => { program.browser = null; tellApp(); boards.browserHere() }, e => { program.browser = { failed: e.message, at: Date.now() }; tellApp(); boards.browserHere(e.message) }) }
 boards.needBrowser = () => { if (findBrowser()) return false; const b = program.browser; if (!(b?.percent >= 0) && !(Date.now() - b?.at < 60000)) ownBrowser(); return true }
 const hasGit = spawnSync('git', ['--version'], { stdio: 'ignore' }).status === 0 // a new Mac has a git that only says it is missing

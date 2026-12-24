@@ -11,11 +11,11 @@ const freePort = () => new Promise((ok, no) => {
 const wait = ms => new Promise(r => setTimeout(r, ms))
 
 /** Easelbot without OpenCode: only the other AI programs on this computer do the work. */
-export function withoutOpenCode() {
+export function withoutOpenCode(failed = false) {
   const none = { '/api/model': { data: [] }, '/api/model/default': { data: null }, '/api/session/active': { data: {} } }
   return { missing: true, port: 0, auth: '', listen() {}, stop() {}, async call(m, path) {
     if (m === 'GET') return none[path] || { data: [] }; if (m === 'DELETE' || m === 'PUT') return null
-    throw Object.assign(new Error('That needs OpenCode, which is not on this computer. Pick another AI, or get it from opencode.ai and open Easelbot again.'), { status: 409 })
+    throw Object.assign(new Error(failed ? 'OpenCode could not start. Pick another AI, or restart Easelbot to try again.' : 'That needs OpenCode, which is not on this computer. Pick another AI, or get it from opencode.ai and open Easelbot again.'), { status: 409 })
   } }
 }
 const itsOurs = (line, port) => /\bserve\b/.test(line) && line.trim().split(/\s+/).includes(String(port))

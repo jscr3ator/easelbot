@@ -38,6 +38,6 @@ export const launch = (bin, args = [], o = {}) => spawn(...shape(bin, args, o))
 export const ask = (bin, args, o, done) => { const [b, a, x] = shape(bin, args, o); return execFile(b, a, x, done) }
 /** A command line the person or the agent wrote, run by the system's own shell. */
 export const shell = line => windows ? { command: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', `"${line}"`] } : { command: '/bin/sh', args: ['-c', line] }
-export const runLine = (line, o) => { const s = shell(line); return spawn(s.command, s.args, windows ? { ...o, windowsHide: true, windowsVerbatimArguments: true } : o) }
+export const runLine = (line, o) => { const s = shell(line); return spawn(s.command, s.args, windows ? { ...o, detached: false, windowsHide: true, windowsVerbatimArguments: true } : o) }
 /** Ends a program and everything it started. Off Windows it has to have been started with `detached`. */
 export function stopTree(c, how = 'SIGTERM') { if (!c?.pid) return; if (windows) { spawnSync('taskkill', ['/pid', String(c.pid), '/t', '/f'], { stdio: 'ignore', windowsHide: true }); return } try { process.kill(-c.pid, how) } catch {} }

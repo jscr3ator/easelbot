@@ -5,6 +5,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, re
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { near } from './files.mjs'
+import { saved } from './saved.mjs'
 import { Used, since } from './used.mjs'
 const bad = (m, status = 400) => Object.assign(new Error(m), { status }), id = () => randomBytes(8).toString('hex')
 const str = (v, max, what) => { if (typeof v !== 'string' || !v.trim()) throw bad(`${what} is empty.`); if (v.length > max) throw bad(`${what} is too long.`); return v.trim() }
@@ -35,7 +36,13 @@ const faceOf = (id, a) => { const [logo, tint] = { opencode: ['O', '#3a3f44'], '
 export class Setup {
   constructor({ home, oc, boards, programs, used = new Used(home) }) {
     Object.assign(this, { home, oc, boards, programs, put: new Map(), used }); this.file = join(home, 'setup.json'); this.d = { apps: [], snippets: [], buttons: {}, schedules: [], programs: [] }
-    if (existsSync(this.file)) Object.assign(this.d, JSON.parse(readFileSync(this.file, 'utf8'))); for (const p of this.d.programs) programs?.add(p)
+    if (existsSync(this.file)) {
+      const valid = d => ['apps', 'programs', 'snippets', 'schedules'].every(k => d[k] === undefined || Array.isArray(d[k]) && d[k].every(Boolean)) &&
+        (d.programs || []).every(p => typeof p.id === 'string' && Array.isArray(p.command) && typeof p.command[0] === 'string')
+      const d = saved(this.file, null, valid)
+      Object.assign(this.d, d || { count: 'off' }); if (!d) this.save()
+    }
+    for (const p of this.d.programs) programs?.add(p)
     for (const s of this.d.schedules) if (s.on && s.next && s.next < Date.now() - 6e5) { s.missed = s.next; s.next = nextRun(s.when); if (!s.next) s.on = false } // missed while closed: said, never run late as a surprise
   }
   save() { const t = this.file + '.tmp'; writeFileSync(t, JSON.stringify(this.d), { mode: 0o600 }); renameSync(t, this.file) } // may hold app keys, so only this user can read it
@@ -162,7 +169,14 @@ export class Setup {
       else s.made = (await this.boards.create({ text: s.text, model: s.model || b?.model || this.boards.standard, dir: b && !this.boards.own(b) ? b.dir : undefined, trust: b?.trust })).id
     } catch (e) { s.error = String(e.message).slice(0, 200); this.save(); throw e } this.save(); return s.made
   }
-  tick(now = Date.now()) { for (const s of this.d.schedules) if (s.on && s.next && s.next <= now) { s.next = nextRun(s.when, now); if (!s.next) s.on = false; this.save(); this.fire(s).catch(e => console.error('A schedule did not run:', e.message)) } }
+  tick(now = Date.now()) {
+    for (const s of this.d.schedules) if (s.on && s.next && s.next <= now) {
+      const due = s.next
+      try { s.next = nextRun(s.when, now); if (!s.next) s.on = false; this.save() }
+      catch (e) { s.next = due; s.on = true; console.error('Could not save the schedule:', e.message); continue }
+      this.fire(s).catch(e => console.error('A schedule did not run:', e.message))
+    }
+  }
 
   /* ----- safety and usage ----- */
   async allowed() { const { data } = await this.oc.call('GET', '/api/permission/saved'); return { allowed: data.map(p => ({ id: p.id, action: p.action, what: p.resource })) } }

@@ -1,7 +1,8 @@
 // Reaching this Easelbot from anywhere. It calls out to a relay, never opens a port, and everything it sends is sealed for the person at the other end.
 import { createServer, request } from 'node:http'
 import { randomBytes } from 'node:crypto'
-import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { saved } from './saved.mjs'
+import { renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ASK, ASK_BODY, CLOSE, Host, NEWS, SAY, SAY_BODY, TELL, identity, makeIdentity, text } from '../public/tunnel.js'
@@ -13,7 +14,7 @@ export class Far {
   /** `handle(net)` answers requests and `live(net)` takes live connections, exactly as on the home network. */
   constructor({ home, site = '', handle, live, changed = () => {} }) {
     this.file = join(home, 'far.json'); this.net = { far: true, host: 'far', names: ['far'], key: randomBytes(24).toString('hex'), tickets: makeTickets(30 * 60000) }; Object.assign(this, { site, live: live(this.net), changed, state: 'off', lines: new Map() })
-    this.d = existsSync(this.file) ? JSON.parse(readFileSync(this.file, 'utf8')) : {}; this.socket = process.platform === 'win32' ? `\\\\.\\pipe\\easelbot-${randomBytes(8).toString('hex')}` : join(process.env.XDG_RUNTIME_DIR || tmpdir(), `easelbot-${randomBytes(8).toString('hex')}.sock`); this.server = createServer(handle(this.net))
+    this.d = saved(this.file, {}); this.socket = process.platform === 'win32' ? `\\\\.\\pipe\\easelbot-${randomBytes(8).toString('hex')}` : join(process.env.XDG_RUNTIME_DIR || tmpdir(), `easelbot-${randomBytes(8).toString('hex')}.sock`); this.server = createServer(handle(this.net))
   }
   save() { writeFileSync(this.file + '.tmp', JSON.stringify(this.d), { mode: 0o600 }); renameSync(this.file + '.tmp', this.file) }
   async me() { if (!this.d.key) { this.d.key = await makeIdentity(); this.d.secret = randomBytes(32).toString('hex'); this.save() } return this.who ??= await identity(this.d.key) }
@@ -22,15 +23,15 @@ export class Far {
   async set({ url, on }) { if (url !== undefined) { this.d.url = url ? relayAt(url) : ''; this.d.room = null } if (on !== undefined) this.d.on = !!on; if (this.d.on && !this.about.url) throw Object.assign(new Error('This needs an Easelbot website. The guide shows how to put yours online.'), { status: 400 }); this.save(); this.stop(); if (this.d.on) await this.start(); return this.about }
   /** Keeps one line to the relay open, and tries again when it breaks. */
   async start() {
-    await this.ready(); clearTimeout(this.again); if (!this.d.on || (this.ws && this.state === 'on')) return; if (this.ws) { const w = this.ws; this.ws = null; w.close() } const ws = this.ws = new WebSocket(this.about.url.replace(/^http/, 'ws') + '/host/' + roomOf(this.d.secret)); ws.binaryType = 'arraybuffer'; this.state = 'connecting'
+    await this.ready(); clearTimeout(this.again); if (!this.d.on || (this.ws && this.state === 'on')) return; if (this.ws) this.stop(); const ws = this.ws = new WebSocket(this.about.url.replace(/^http/, 'ws') + '/host/' + roomOf(this.d.secret)); ws.binaryType = 'arraybuffer'; this.state = 'connecting'
     return new Promise(done => {
-      setTimeout(done, 6000).unref?.(); ws.onopen = () => ws.send(JSON.stringify({ secret: this.d.secret }))
-      let heard = Date.now(); const beat = setInterval(() => { if (ws !== this.ws) return clearInterval(beat); if (Date.now() - heard > 130000) return ws.onclose(); if (ws.readyState === 1) ws.send('{"ping":1}') }, 45000); beat.unref()
-      ws.onmessage = e => { if (ws !== this.ws) return; heard = Date.now(); if (typeof e.data === 'string') { let m; try { m = JSON.parse(e.data) || {} } catch { return } if (m.room) { this.room = m.room; this.state = 'on'; this.wait = 0; this.changed(); done() } if (m.open) this.guest(m.open); if (m.gone) this.lines.get(m.gone)?.stop(); return } const b = new Uint8Array(e.data); if (b.length > 4) this.lines.get(new DataView(b.buffer).getUint32(0))?.hear(b.subarray(4)) }
-      ws.onclose = ws.onerror = e => { if (ws !== this.ws) return; this.ws = null; for (const l of [...this.lines.values()]) l.stop(); const full = e?.code === OVER, busy = e?.code === BUSY; this.state = !this.d.on ? 'off' : full ? 'full' : busy ? 'busy' : 'lost'; this.changed(); done(); if (this.d.on) { this.wait = Math.min(120000, (this.wait || 700) * 2); this.again = setTimeout(() => this.start().catch(() => {}), full ? Math.min(36e5, untilTomorrow()) + Math.random() * 6e5 : busy ? 18e4 + Math.random() * 18e4 : this.wait * (.8 + Math.random() * .4)); this.again.unref() } }
+      const late = setTimeout(done, 6000); late.unref?.(); ws.onopen = () => ws.send(JSON.stringify({ secret: this.d.secret }))
+      let heard = Date.now(); const beat = setInterval(() => { if (ws !== this.ws) return clearInterval(beat); if (Date.now() - heard > 130000) { ws.close(); return ws.onclose() } if (ws.readyState === 1) ws.send('{"ping":1}') }, 45000); beat.unref(); this.clearBeat = () => { clearInterval(beat); clearTimeout(late); this.clearBeat = null; done() }
+      ws.onmessage = e => { if (ws !== this.ws) return; heard = Date.now(); if (typeof e.data === 'string') { let m; try { m = JSON.parse(e.data) || {} } catch { return } if (m.room) { this.room = m.room; this.state = 'on'; this.wait = 0; this.changed(); clearTimeout(late); done() } if (m.open) this.guest(m.open); if (m.gone) this.lines.get(m.gone)?.stop(); return } const b = new Uint8Array(e.data); if (b.length > 4) this.lines.get(new DataView(b.buffer).getUint32(0))?.hear(b.subarray(4)) }
+      ws.onclose = ws.onerror = e => { if (ws !== this.ws) return; this.ws = null; this.clearBeat(); for (const l of [...this.lines.values()]) l.stop(); const full = e?.code === OVER, busy = e?.code === BUSY; this.state = !this.d.on ? 'off' : full ? 'full' : busy ? 'busy' : 'lost'; this.changed(); if (this.d.on) { this.wait = Math.min(120000, (this.wait || 700) * 2); this.again = setTimeout(() => this.start().catch(() => {}), full ? Math.min(36e5, untilTomorrow()) + Math.random() * 6e5 : busy ? 18e4 + Math.random() * 18e4 : this.wait * (.8 + Math.random() * .4)); this.again.unref() } }
     })
   }
-  stop() { clearTimeout(this.again); const w = this.ws; this.ws = null; w?.close(); for (const l of [...this.lines.values()]) l.stop(); this.state = 'off' }
+  stop() { clearTimeout(this.again); const w = this.ws; this.ws = null; this.clearBeat?.(); w?.close(); for (const l of [...this.lines.values()]) l.stop(); this.state = 'off' }
   guest(id) {
     if (this.lines.size >= 60) return; const ws = this.ws, send = b => { if (ws.readyState !== 1) return; const x = new Uint8Array(b.length + 4); new DataView(x.buffer).setUint32(0, id); x.set(b, 4); ws.send(x) }
     const line = this.serve(send, () => { this.lines.delete(id); if (ws.readyState === 1) ws.send(JSON.stringify({ close: id })) }, () => ws.bufferedAmount); this.lines.set(id, line)

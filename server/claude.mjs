@@ -2,7 +2,7 @@
 // Easelbot starts the unchanged `claude` command and talks to it. It never sees, reads or passes on the login.
 import { toolNames } from './tools.mjs'
 import { execFile } from 'node:child_process'
-import { ask, launch, runLine, where } from './start.mjs'
+import { ask, launch, runLine, stopTree, where } from './start.mjs'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
@@ -28,12 +28,16 @@ export function trouble(text = '') {
 export class Claude {
   /** emit(event) uses the same events OpenCode sends. `more(dir, sid)` gives the connections (MCP) for a canvas. */
   constructor({ home, emit, more = () => ({}), readable = [], bin, as = {} }) {
-    Object.assign(this, { provider, tag: 'cl', name: 'Claude', folder: 'claude', ...as, emit: (type, data) => emit({ type, data }), more, readable, bin, runs: new Map(), outs: new Map() }); this.spot = join(home, this.folder)
+    Object.assign(this, { provider, tag: 'cl', name: 'Claude', folder: 'claude', ...as, emit: (type, data) => emit({ type, data }), more, readable, bin, runs: new Map(), shells: new Map(), outs: new Map() }); this.spot = join(home, this.folder)
     this.file = join(this.spot, 'sessions.json'); this.all = existsSync(this.file) ? JSON.parse(readFileSync(this.file, 'utf8')) : {}
   }
   /** Its own folder, made the first time it is needed. */
   get home() { mkdirSync(this.spot, { recursive: true, mode: 0o700 }); return this.spot }
   save() { this.home; const t = this.file + '.tmp'; writeFileSync(t, JSON.stringify(this.all), { mode: 0o600 }); renameSync(t, this.file) }
+  /** A failed save in a program's output handler must still end its turn. */
+  saveResult(r) {
+    try { this.save(); return true } catch (e) { this.over(r, 'failed', 'Could not save the conversation. ' + e.message); return false }
+  }
   path() {
     if (this.bin) return this.bin
     return where('claude')
@@ -74,7 +78,7 @@ export class Claude {
     if (path === '/api/session') { const sid = id(this.tag + '_'); this.all[sid] = { uuid: randomUUID(), dir: body.location.directory, model: body.model.id, effort: null, trees: {} }; this.save(); return { data: { id: sid } } }
     const [, kind, sid, rest = ''] = path.match(/\/(session|shell)\/([a-z0-9]+_\w+)\/?([^?]*)/); if (kind === 'shell') return { data: { output: this.outs.get(sid) || '' } }
     const s = this.all[sid]; if (!s) { if (method === 'DELETE') return null; throw bad(`That conversation with ${this.name} is gone.`, 404) }
-    if (method === 'DELETE' && !rest) { this.close(sid); delete this.all[sid]; this.save(); for (const x of ['.json', '.txt', '.index']) rmSync(join(this.home, sid + x), { force: true }); return null }
+    if (method === 'DELETE' && !rest) { this.shells.get(sid)?.(); this.close(sid); delete this.all[sid]; this.save(); for (const x of ['.json', '.txt', '.index']) rmSync(join(this.home, sid + x), { force: true }); return null }
     if (rest === 'model') { s.model = body.model.id; s.effort = body.model.variant || null }
     else if (rest === 'agent') s.plan = body.agent === 'plan'
     else if (rest.startsWith('instructions')) s.guide = String(body.value || '')
@@ -83,7 +87,18 @@ export class Claude {
     else if (rest === 'command') return this.prompt(sid, s, { ...body, text: `/${body.name} ${body.text || ''}`.trim() })
     else if (rest === 'compact') return this.prompt(sid, s, { text: '/compact' })
     else if (rest === 'shell') return this.shell(sid, s, body.command)
-    else if (rest === 'interrupt') { const r = this.runs.get(sid); if (r?.busy) { r.stopped = true; this.interrupt(r); setTimeout(() => { if (r.busy && r.stopped) { r.child?.kill(); this.over(r, 'interrupted') } }, 5000).unref() } return null }
+    else if (rest === 'interrupt') {
+      this.shells.get(sid)?.()
+      const r = this.runs.get(sid); if (!r?.busy || r.stopped) return null
+      r.stopped = true; this.interrupt(r); if (!r.busy) return null
+      r.force = setTimeout(() => {
+        if (!r.busy || !r.stopped) return
+        if (r.child?.pid) stopTree(r.child, 'SIGKILL')
+        if (this.runs.get(sid) === r) this.runs.delete(sid)
+        r.dead = true; this.over(r, 'interrupted')
+      }, 5000); r.force.unref?.()
+      return null
+    }
     else if (/^permission\/.*\/reply$/.test(rest)) return this.reply(sid, rest.split('/')[1], body.decision)
     else if (/^form\//.test(rest)) return this.reply(sid, rest.split('/')[1], method === 'DELETE' ? null : body.answer)
     else if (rest === 'revert/stage') { const to = s.trees[body.messageID]; if (!to) throw bad('This was made before undo was turned on, so it can not be undone.', 409); const now = await this.keep(sid, s); await this.restore(sid, s, to, now); s.redo ??= now }
@@ -96,7 +111,7 @@ export class Claude {
     this.save(); return { data: {} }
   }
   interrupt(r) { this.tell(r, { type: 'control_request', request_id: id('c'), request: { subtype: 'interrupt' } }) }
-  busy() { return Object.fromEntries([...this.runs].filter(([, r]) => r.busy).map(([k]) => [k, true])) }
+  busy() { return Object.fromEntries([...this.runs].filter(([, r]) => r.busy).map(([k]) => [k, true]).concat([...this.shells.keys()].map(k => [k, true]))) }
 
   /* ----- one running program per conversation, closed again when it has been quiet for a while ----- */
   open(sid, s) {
@@ -104,15 +119,15 @@ export class Claude {
     const conf = join(this.home, sid + '.json'), guide = join(this.home, sid + '.txt'); writeFileSync(conf, JSON.stringify({ mcpServers: this.more(s.dir, sid) }), { mode: 0o600 }); writeFileSync(guide, toolNames(s.guide), { mode: 0o600 })
     const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-prompt-tool', 'stdio', '--permission-mode', s.plan ? 'plan' : 'default', '--setting-sources', '', '--strict-mcp-config', '--mcp-config', conf, '--tools', tools, '--append-system-prompt-file', guide, '--model', s.model, ...(s.effort ? ['--effort', s.effort] : []), ...(s.careful ? ['--settings', '{"permissions":{"ask":["Bash","WebFetch","WebSearch"]}}'] : []), s.started ? '--resume' : '--session-id', s.uuid]
     const key = JSON.stringify([args, s.guide, readFileSync(conf, 'utf8')]), had = this.runs.get(sid); if (had && !had.dead && (had.busy || had.key.replace('--session-id', '--resume') === key.replace('--session-id', '--resume'))) return had; if (had) this.close(sid)
-    const child = launch(bin, args, { cwd: s.dir, env: cleanEnv(), stdio: ['pipe', 'pipe', 'pipe'] }), r = { sid, s, child, key, busy: false, asks: new Map(), sent: new Set(), names: new Map(), err: '' }; this.runs.set(sid, r); let buf = ''
-    child.stdout.on('data', d => { buf += d; for (let i; (i = buf.indexOf('\n')) >= 0;) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l.trim()) try { this.hear(r, JSON.parse(l)) } catch (e) { console.error('Claude:', e.message) } } })
+    const child = launch(bin, args, { cwd: s.dir, detached: true, env: cleanEnv(), stdio: ['pipe', 'pipe', 'pipe'] }), r = { sid, s, child, key, busy: false, asks: new Map(), sent: new Set(), names: new Map(), err: '' }; this.runs.set(sid, r); let buf = ''
+    child.stdout.setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\n')) >= 0;) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l.trim()) try { this.hear(r, JSON.parse(l)) } catch (e) { console.error('Claude:', e.message) } } })
     child.stderr.on('data', d => { r.err = (r.err + d).slice(-1500) }); child.stdin.on('error', () => {})
     child.on('error', e => { r.err = e.message }); child.on('close', () => { r.dead = true; if (this.runs.get(sid) === r) this.runs.delete(sid); if (r.busy) this.over(r, r.stopped ? 'interrupted' : 'failed', trouble(r.err || 'Claude closed by itself. Try again.')) })
     return r
   }
   tell(r, o) { if (!r.dead) r.child.stdin.write(JSON.stringify(o) + '\n') }
   close(sid) { const r = this.runs.get(sid); if (!r) return; clearTimeout(r.idle); this.runs.delete(sid); r.dead = true; r.busy = false; r.child.kill() }
-  stop() { for (const k of [...this.runs.keys()]) this.close(k) }
+  stop() { for (const stop of this.shells.values()) stop(); for (const k of [...this.runs.keys()]) this.close(k) }
 
   async prompt(sid, s, { text, files = [], skills = [], agents = [] }) {
     const old = this.runs.get(sid), fresh = !old?.busy, mid = randomUUID(); if (fresh) s.trees[mid] = await this.keep(sid, s).catch(() => null)
@@ -125,8 +140,8 @@ export class Claude {
   }
   deliver(r, mid, text, pics) { this.tell(r, { type: 'user', uuid: mid, message: { role: 'user', content: [{ type: 'text', text }, ...pics] }, parent_tool_use_id: null }) }
   over(r, how, message) {
-    if (!r.busy) return; r.busy = false; r.sent.clear(); for (const k of r.asks.keys()) this.emit('permission.replied', { sessionID: r.sid, id: k }); r.asks.clear()
-    this.emit('session.execution.' + how, { sessionID: r.sid, ...(message && { error: { message } }) }); r.idle = setTimeout(() => this.close(r.sid), 5 * 60000); r.idle.unref?.()
+    if (!r.busy) return; clearTimeout(r.force); r.busy = false; r.sent.clear(); for (const k of r.asks.keys()) this.emit('permission.replied', { sessionID: r.sid, id: k }); r.asks.clear()
+    this.emit('session.execution.' + how, { sessionID: r.sid, ...(message && { error: { message } }) }); if (!r.dead) { r.idle = setTimeout(() => { if (this.runs.get(r.sid) === r) this.close(r.sid) }, 5 * 60000); r.idle.unref?.() }
   }
 
   /** Everything the program says, passed on as the events the canvas already understands. */
@@ -153,7 +168,7 @@ export class Claude {
       if (done.length) this.step(r, done.map(c => r.names.get(c.tool_use_id))); return
     }
     if (m.type === 'result') {
-      const w = Object.values(m.modelUsage || {}).map(x => x.contextWindow || 0); if (r.used && Math.max(...w, 0)) s.full = { used: r.used, limit: Math.max(...w) }; this.save()
+      const w = Object.values(m.modelUsage || {}).map(x => x.contextWindow || 0); if (r.used && Math.max(...w, 0)) s.full = { used: r.used, limit: Math.max(...w) }; if (!this.saveResult(r)) return
       if (r.sent.size && !m.is_error && !r.stopped) return // something said in the meantime is up next
       const last = async () => { await r.steps?.catch(() => {}); if (r.stopped) return this.over(r, 'interrupted'); if (m.is_error) return this.over(r, 'failed', trouble(m.result || (m.errors || []).join(' ') || r.err)); if (/^\/goal/.test(s.goal || '')) say('rpc.opencode.goal.changed', { goal: { status: 'complete' } }); this.over(r, 'succeeded') }; last()
     }
@@ -210,8 +225,18 @@ export class Claude {
   /** Something the person runs themself. Claude hears about it with the next message. */
   async shell(sid, s, command) {
     const out = id(this.tag + '_'), r = { output: '' }; this.emit('session.execution.started', { sessionID: sid })
-    const c = runLine(command, { cwd: s.dir, env: cleanEnv(), stdio: ['ignore', 'pipe', 'pipe'] }), t = setTimeout(() => c.kill(), 120000); for (const x of [c.stdout, c.stderr]) x.on('data', d => { r.output = (r.output + d).slice(-20000) })
-    c.on('close', code => { clearTimeout(t); this.outs.set(out, r.output); if (this.outs.size > 50) this.outs.delete(this.outs.keys().next().value); s.note = [s.note, shellNote(command, r.output)].filter(Boolean).join('\n\n'); this.save(); this.emit('session.shell.ended', { sessionID: sid, shell: { id: out, command, exit: code } }); this.emit('session.execution.succeeded', { sessionID: sid }) }); return { data: {} }
+    const c = runLine(command, { cwd: s.dir, detached: true, env: cleanEnv(), stdio: ['ignore', 'pipe', 'pipe'] })
+    let failed, stopped = false
+    const stop = () => { stopped = true; stopTree(c, 'SIGKILL') }, t = setTimeout(stop, 120000)
+    this.shells.set(sid, stop)
+    for (const x of [c.stdout, c.stderr]) x.setEncoding('utf8').on('data', d => { r.output = (r.output + d).slice(-20000) })
+    c.on('error', e => { failed = e.code === 'ENOENT' ? 'Could not start the command. Check that the project folder still exists.' : e.message })
+    c.on('close', code => {
+      clearTimeout(t); this.shells.delete(sid)
+      if (stopped) return this.emit('session.execution.interrupted', { sessionID: sid })
+      if (failed) return this.emit('session.execution.failed', { sessionID: sid, error: { message: failed } })
+      this.outs.set(out, r.output); if (this.outs.size > 50) this.outs.delete(this.outs.keys().next().value); s.note = [s.note, shellNote(command, r.output)].filter(Boolean).join('\n\n'); try { this.save() } catch (e) { return this.emit('session.execution.failed', { sessionID: sid, error: { message: e.message } }) }
+      this.emit('session.shell.ended', { sessionID: sid, shell: { id: out, command, exit: code } }); this.emit('session.execution.succeeded', { sessionID: sid }) }); return { data: {} }
   }
   /** One short answer about this conversation, without adding to it. */
   once(s, prompt) { return new Promise((ok, no) => { const c = ask(this.path(), ['-p', '--model', 'haiku', '--tools', '', '--setting-sources', '', '--strict-mcp-config', ...(s.started ? ['--resume', s.uuid, '--fork-session'] : []), '--no-session-persistence'], { cwd: s.dir, env: cleanEnv(), timeout: 50000 }, (e, out) => e ? no(bad(trouble(out || e.message))) : ok(out)); c.stdin.end(prompt) }) }

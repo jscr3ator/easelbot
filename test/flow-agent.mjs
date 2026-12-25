@@ -23,7 +23,7 @@ createInterface({ input: process.stdin }).on('line', async line => {
   turn = 'turn' + ++id
   ok({ turn: { id: turn } }); news('turn/started', { turn: { id: turn } })
   const text = p.input[0].text, item = item => news('item/completed', { item: { id: String(++id), ...item } })
-  if (text.startsWith('Slow tea')) { writing = setInterval(() => news('item/agentMessage/delta', { delta: 'Tea ' }), 80); return }
+  if (text.startsWith('Slow tea')) { writing = setInterval(() => news('item/agentMessage/delta', { delta: 'Tea ' }), 80); if (text.includes('then think')) setTimeout(() => clearInterval(writing), 1500); return }
   if (text.startsWith('Pause here')) {
     news('turn/plan/updated', { plan: [{ step: 'Read', status: 'completed' }, { step: 'Check', status: 'inProgress' }] })
     item({ type: 'commandExecution', command: 'echo Ready', aggregatedOutput: 'Ready' })

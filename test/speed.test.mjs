@@ -105,3 +105,15 @@ test('the live number fits in the bar, goes away on small screens and can be swi
   await toggle.click(); await box.waitFor()
   await p.keyboard.press('Escape'); await p.click('#live [aria-label=Stop]'); await box.waitFor({ state: 'hidden' })
 })
+test('the last number stays, paler, while the AI thinks, and goes when it stops', async t => {
+  const { p, send } = await flow(t, { viewport: { width: 1280, height: 800 } })
+  await send('Slow tea, then think')
+  const rest = p.locator('#speed.rest'); await rest.waitFor(); assert.match(await rest.textContent(), /^~\d+ tok\/s$/); assert.match(await rest.getAttribute('aria-label'), /^Last /)
+  await p.waitForTimeout(1600); assert.ok(await rest.isVisible())
+  await p.click('#live [aria-label=Stop]'); await p.locator('#speed').waitFor({ state: 'hidden' })
+})
+test('Codex: a file that grows while it is written counts once', () => {
+  const c = Object.create(Codex.prototype), heard = [], r = { sid: 's', s: {} }; c.say = (r, type, d) => heard.push([type, d.size])
+  for (const diff of ['tea', 'tea tea', 'tea tea', 'tea tea tea']) c.news(r, 'item/fileChange/patchUpdated', { itemId: 'f', changes: [{ path: 'a', diff, kind: { type: 'add' } }] })
+  assert.deepEqual(heard.filter(x => x[0] === 'easelbot.partial').map(x => x[1]), [3, 4, 4])
+})

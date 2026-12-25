@@ -115,7 +115,7 @@ export class Codex extends Talker {
     if (/^item\/reasoning\/(summaryTextDelta|textDelta)$/.test(method)) return this.say(r, 'session.reasoning.delta', { delta: p.delta })
     if (method === 'item/agentMessage/delta') return this.say(r, 'session.text.delta', { delta: p.delta })
     if (method === 'item/plan/delta' && typeof p.delta === 'string') return this.say(r, 'easelbot.partial', { size: p.delta.length })
-    if (method === 'item/fileChange/patchUpdated') { const c = p.changes?.at(-1); if (c) this.say(r, 'easelbot.draft', { path: c.path, text: c.kind?.type === 'add' ? c.diff : sides(c.diff).now }); return }
+    if (method === 'item/fileChange/patchUpdated') { const c = p.changes?.at(-1), size = (p.changes || []).reduce((n, x) => n + (x.diff?.length || 0), 0), was = r.wrote?.id === p.itemId ? r.wrote.size : 0; if (size > was) { r.wrote = { id: p.itemId, size }; this.say(r, 'easelbot.partial', { size: Math.min(size - was, 40000) }) } if (c) this.say(r, 'easelbot.draft', { path: c.path, text: c.kind?.type === 'add' ? c.diff : sides(c.diff).now }); return }
     if (method === 'turn/plan/updated') return this.say(r, 'easelbot.plan', { items: p.plan.map(x => ({ text: x.step, state: x.status === 'inProgress' ? 'in_progress' : x.status })) })
     if (method === 'thread/tokenUsage/updated') { const u = p.tokenUsage; if (u?.total) this.say(r, 'easelbot.output', { output: u.total.outputTokens }); if (u?.modelContextWindow && u.last) r.s.full = { used: u.last.totalTokens, limit: u.modelContextWindow }; return }
     if (method === 'item/completed' && (i.type === 'reasoning' || i.type === 'plan')) return this.say(r, 'easelbot.pause')

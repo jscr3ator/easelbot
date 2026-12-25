@@ -672,6 +672,9 @@ const meter = $('#speed'), speeds = [], speedOn = () => store.speed !== 'off'
 let fadeSpeed
 function speed(m) {
   clearTimeout(fadeSpeed)
+  // Between two answers the last number stays, paler, for as long as the AI works.
+  const rest = m && !m.rate && !meter.hidden && speedOn() && cur()?.status === 'working'
+  meter.classList.toggle('rest', !!rest); if (rest) { meter.setAttribute('aria-label', meter.getAttribute('aria-label').replace(/^(Last )?/, 'Last ')); fadeSpeed = setTimeout(() => speed({}), 700); return }
   if (!m?.rate || !speedOn()) { meter.hidden = true; speeds.length = 0; meter.title = meter.lastElementChild.textContent = ''; meter.setAttribute('aria-label', 'AI writing speed'); meter.querySelector('polyline').removeAttribute('points'); return }
   const value = x => (x.estimated ? '~' : '') + (x.rate < .5 ? '<1' : Math.round(x.rate)) + ' tok/s'
   const label = `${m.estimated ? 'Estimated AI' : 'AI'} writing speed, ${m.rate < .5 ? 'under 1' : Math.round(m.rate)} output tokens per second`
@@ -685,7 +688,7 @@ function speed(m) {
   speeds.push(m.rate); if (speeds.length > 9) speeds.shift()
   const low = Math.min(...speeds), high = Math.max(...speeds), mid = (high + low) / 2, scale = 10 / Math.max(5, mid, high - low)
   meter.querySelector('polyline').setAttribute('points', speeds.map((n, i) => `${27 - (speeds.length - 1 - i) * 3.25},${7 - Math.round((n - mid) * scale)}`).join(' '))
-  fadeSpeed = setTimeout(() => speed(), 1600)
+  fadeSpeed = setTimeout(() => speed({}), 1600)
 }
 let sock; const sendLive = m => { if (sock?.readyState !== 1) return false; sock.send(JSON.stringify(m)); return true }, watch = id => { speed(); sendLive({ watch: id, speed: speedOn() }) }
 /** One live connection per tab. Everything that happens arrives here. */

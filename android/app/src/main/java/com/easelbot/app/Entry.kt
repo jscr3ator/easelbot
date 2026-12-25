@@ -212,11 +212,18 @@ fun Role.label() = when(this) {
     }
 }
 @Composable fun Settings(mode: String, account: String?, place: Place?, back: ()->Unit, theme: (String)->Unit, counted: Boolean, count: (Boolean)->Unit,
-                        computers: ()->Unit, signOut: ()->Unit, remove: (Place)->Unit, initialConfirmation: String="") {
+                        computers: ()->Unit, signOut: ()->Unit, remove: (Place)->Unit, initialConfirmation: String="",
+                        update: String?=null, get: ()->Unit={}) {
     var confirm by remember { mutableStateOf(initialConfirmation) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Header("Settings",back)
         Column(Modifier.padding(gutter)) {
+            if(update!=null) {
+                Column(Modifier.background(c.panel,panelShape).padding(6.dp)) {
+                    Option("Update to $update","Downloads in your browser. Android asks before it installs.",action=get)
+                }
+                Gap(24)
+            }
             Words("Appearance",16,600,c.soft); Gap(8)
             Column(Modifier.background(c.panel,panelShape).padding(6.dp)) {
                 for(name in listOf("Like my phone","Light","Dark")) Option(name,checked=mode==name) { theme(name) }

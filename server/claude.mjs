@@ -151,13 +151,18 @@ export class Claude {
     if (m.type === 'control_cancel_request') { for (const [k, a] of r.asks) if (a.request === m.request_id) { r.asks.delete(k); say('permission.replied', { id: k }) } return }
     if (m.type === 'command_lifecycle') { if (m.state === 'started') { r.sent.delete(m.command_uuid); say('session.inbox.delivered', { inboxID: m.command_uuid }) } return }
     if (m.type === 'system') { if (m.subtype === 'init' && !s.started) { s.started = true; this.save() } if (m.subtype === 'api_retry') say('session.retry.scheduled', {}); return }
-    if (m.parent_tool_use_id) return // what a helper does by itself stays inside its own step
     if (m.type === 'stream_event') {
-      const e = m.event, b = e.content_block, d = e.delta
+      const e = m.event, b = e.content_block, d = e.delta, helper = m.parent_tool_use_id
+      if (e.type === 'message_start') say('easelbot.pause', { helper })
+      if (e.type === 'message_stop' || e.type === 'content_block_stop') return say('easelbot.pause', { helper })
+      const output = (e.type === 'message_start' ? e.message?.usage : e.usage)?.output_tokens
+      if (output !== undefined) say('easelbot.output', { helper, output })
+      if (helper) { const part = d?.text ?? d?.thinking ?? d?.partial_json; if (typeof part === 'string') say('easelbot.partial', { helper, size: part.length }); return }
       if (e.type === 'content_block_start') { r.block = b; if (b.type === 'tool_use') { r.names.set(b.id, b.name); say('session.tool.input.started', { id: b.id, name: toolName(b.name) }) } else if (b.type === 'thinking') say('session.reasoning.started', {}); else if (b.type === 'text') say('session.text.started', {}) }
       if (d?.type === 'thinking_delta') say('session.reasoning.delta', { delta: d.thinking }); if (d?.type === 'text_delta') say('session.text.delta', { delta: d.text })
       if (d?.type === 'input_json_delta' && r.block?.id) say('session.tool.input.delta', { id: r.block.id, delta: d.partial_json }); return
     }
+    if (m.parent_tool_use_id) return // what a helper does by itself stays inside its own step
     if (m.type === 'assistant') {
       for (const c of m.message.content || []) if (c.type === 'tool_use' && c.name === 'TodoWrite') say('easelbot.plan', { items: (c.input?.todos || []).map(t => ({ text: t.content, state: t.status })) })
       const u = m.message.usage; if (u) r.used = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0)

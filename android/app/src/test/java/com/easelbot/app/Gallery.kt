@@ -60,7 +60,7 @@ class Gallery {
         val more=listOf("sign","paste","scan","no-camera","no-computers","empty","no-matches","search",
             "waiting","failed","stopped","history","models","think","photo","viewer","watch","comment","plan",
             "offline","retry","no-access-role","sign-out","remove","missing",
-            "link-used","link-incomplete","ask","bring","selected-answer","picture-error","thinking")+status.keys
+            "update","update-settings","link-used","link-incomplete","ask","bring","selected-answer","picture-error","thinking")+status.keys
         val home=listOf("Agents","Wall","Timeline","Board","Calendar","Garden","layout","manage","requests","single-request")
         val project=listOf("Result","Canvas","Story","Map","Files","project-time","views","document","output","team","detail","long-job","long-project")
         val scenes=if(System.getProperty("gallery")=="quick") main else main+home+project+more+"drawing"
@@ -88,6 +88,8 @@ class Gallery {
                                 "picture-error" -> Shot(session,samplePic(99),"Unavailable",Modifier.fillMaxWidth().aspectRatio(1.57f))
                                 "link-used","link-incomplete" -> Entry(links,"paste",{},{},if(page=="link-used") "That link was already used. Ask for a new one." else "This link is incomplete. Ask for a new one.")
                                 "sign-out","remove" -> Settings("Like my phone","sam@example.com",examples.first(),{},{},true,{},{},{},{},if(page=="sign-out") "Sign out" else "Remove computer")
+                                "update" -> { Computers(examples,{},{},{},{}); UpdateSheet("1.0.3",{},{}) }
+                                "update-settings" -> Settings("Like my phone","sam@example.com",examples.first(),{},{},true,{},{},{},{},update="1.0.3")
                                 "settings" -> Settings("Like my phone","sam@example.com",examples.first(),{},{},true,{},{},{},{})
                                 "projects","empty","no-matches","search" -> Projects(session,if(page=="empty") Library(role=Role.OWN) else library,
                                     {},{},{},when(page) { "no-matches" -> "orchard"; "search" -> "market"; else -> null })

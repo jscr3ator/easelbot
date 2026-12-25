@@ -92,6 +92,7 @@ export function makeSetup({ call, toast, canvas, use, go, modelsChanged, prefs, 
 
     async prefs() {
       return [head('Preferences'), el('h3', {}, 'Appearance'), el('div', { class: 'seg' }, [['', 'Like my computer'], ['light', 'Light'], ['dark', 'Dark']].map(([id, t]) => el('button', { type: 'button', 'aria-pressed': String((prefs.theme || '') === id), onclick: () => { prefs.setTheme(id); show() } }, t))),
+        el('div', { class: 'set' }, row(dot('chart'), 'Show writing speed', 'See how many tokens the AI writes each second. A ~ means the speed is estimated.', last(toggle(prefs.speed, 'Show writing speed', prefs.setSpeed)))),
         ...updates(), prefs.report && el('h3', {}, 'Something wrong?'), prefs.report && el('div', { class: 'set' }, row(dot('alert'), 'Report a problem', 'Makes a short report you can read first and send yourself', last(btn('Show me', () => { close(); prefs.report() }, 'slim')))),
         el('h3', {}, 'Notifications'), el('div', { class: 'set' }, row(dot('bell'), 'Tell me when it needs me', 'When something is finished, failed or waiting for your answer, and you are looking at something else', last(toggle(prefs.alerts, 'Notifications', async on => { if (!await prefs.setAlerts(on)) { toast('Your browser blocks notifications for Easelbot. Allow them in its site settings.'); throw 0 } }))))]
     },

@@ -8,7 +8,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 export function gather(to) {
   mkdirSync(to, { recursive: true }); for (const [at, from] of Object.entries(files)) { mkdirSync(dirname(join(to, at)), { recursive: true }); cpSync(join(root, from), join(to, at)) }
   // The front page of easelbot.com. A copy without it shows the sign-in page there.
-  const front = join(root, 'landing'); if (existsSync(front)) { cpSync(join(front, 'home'), join(to, 'home'), { recursive: true }); cpSync(join(front, 'home.html'), join(to, 'home.html')); const film = join(front, 'film'); if (existsSync(film)) { cpSync(film, join(to, 'film'), { recursive: true }); writeFileSync(join(to, 'film/sizes.json'), JSON.stringify(Object.fromEntries(readdirSync(film).map(f => [f, statSync(join(film, f)).size])))) } }
+  const front = join(root, 'landing'); if (existsSync(front)) { cpSync(join(front, 'home'), join(to, 'home'), { recursive: true }); cpSync(join(front, 'home.html'), join(to, 'home.html')); cpSync(join(front, 'android.json'), join(to, 'android.json')); const film = join(front, 'film'); if (existsSync(film)) { cpSync(film, join(to, 'film'), { recursive: true }); writeFileSync(join(to, 'film/sizes.json'), JSON.stringify(Object.fromEntries(readdirSync(film).map(f => [f, statSync(join(film, f)).size])))) } }
   // These files go out without starting the program, so their rules are written down here.
   writeFileSync(join(to, '_headers'), `/*\n${Object.entries(plain).map(([k, v]) => `  ${k}: ${v}\n`).join('')}/font.woff2\n  cache-control: max-age=604800\n`)
   writeFileSync(join(to, 'page.html'), pageOf(readFileSync(join(root, 'public/index.html'), 'utf8'))); return to

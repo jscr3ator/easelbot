@@ -16,6 +16,14 @@ class ProtocolTest {
         assertEquals(Used(d("2027-01-01"),false,false,true),used(d("2026-12-31"),d("2027-01-01")))
         assertEquals("""{"on":"android","version":"1.0.0","first":true,"week":true,"month":true}""",used(null,d("2026-12-24"))!!.body("1.0.0"))
     }
+    @Test fun onlyARealNewerVersionIsOffered() {
+        fun v(s: String)="""{"version":"$s"}"""
+        assertEquals("1.0.3",newer(v("1.0.3"),"1.0.2")); assertEquals("1.0.10",newer(v("1.0.10"),"1.0.9")); assertEquals("2.0.0",newer(v("2.0.0"),"1.9.9"))
+        for(old in listOf("1.0.2","1.0.1","0.9.9")) assertNull(newer(v(old),"1.0.2"))
+        for(bad in listOf("","1.0","1.0.3/../../evil","https://x.example","1.0.3-beta","99999.0.0","-1.0.3")) assertNull(newer(v(bad),"1.0.2"))
+        for(bad in listOf("","null","<html>1.0.3</html>","[]","""{"version":3}""")) assertNull(newer(bad,"1.0.2"))
+        assertEquals("https://github.com/jscr3ator/easelbot/releases/download/android-v1.0.3/Easelbot-Android.apk",download("1.0.3"))
+    }
     @Test fun unknownDataCannotBecomeAPermission() {
         for(bad in listOf("","{","[]","null","42","false")) assertNull(parse(bad))
         for(type in listOf("true","1234","[]","{}","null","[true,1,null,[]]")) {

@@ -14,6 +14,7 @@ import { answersIn, asksHow, changed, headline, moveOn, mull, planIn, reasoning,
 import { about, collages, filesIn, pictureAt, pictureType } from './seen.mjs'
 import { Uploads } from './uploads.mjs'
 import { saved } from './saved.mjs'
+import { Speed } from './speed.mjs'
 import { splitTurns } from './tidy.mjs'
 import { bringBack, copy, dropCopy, startHistory, tracked } from './changes.mjs'
 import { devScript, findLocalUrl, pageOf, resolvePreview, startDev, stillPage, needsServer, restartDev, serverFile } from './preview.mjs'
@@ -152,6 +153,7 @@ const isExtension = b => !!lately(b)?.ext || (!b.frames.length && !b.previewURL 
 const lately = b => b.frames.reduce((a, f) => !a || (f.at || 0) >= (a.at || 0) ? f : a, null)
 
 export class Boards {
+  speed = new Speed()
   constructor({ home, oc, emit, reserved = () => [] }) {
     Object.assign(this, { home, oc, emit, reserved, boards: new Map(), bySession: new Map(), live: new Map(), delivered: new Set(), browsers: new Map(), watchers: new Map(), hooked: new Map(), cards: new Map(), timers: new Map(), shots: new Map(), uploads: new Uploads(home) })
     this.file = join(home, 'canvases.json'); mkdirSync(join(home, 'shots'), { recursive: true }); mkdirSync(join(home, 'projects'), { recursive: true })
@@ -386,7 +388,7 @@ export class Boards {
   }
   async send(b, text, files = [], more) {
     const was = b.status; if (was !== 'working') { b.status = 'working'; b.error = null; this.live.set(b.id, { started: Date.now(), line: 'Getting started', steps: [] }); this.touch(b) } // show it at once, not when the model wakes up
-    try { return await this.post(b, text, files, more) } catch (e) { if (was !== 'working' && b.status === 'working') { b.status = was; this.live.delete(b.id); this.touch(b) } throw e }
+    try { return await this.post(b, text, files, more) } catch (e) { if (was !== 'working' && b.status === 'working') { b.status = was; this.speed.clear(b.id); this.live.delete(b.id); this.touch(b) } throw e }
   }
   async post(b, text, files, { command, skills, agent } = {}) {
     if (b.recap) { text = recap(b) + text; delete b.recap } const heard = b.heard; if (heard?.length) { text = changedFiles(heard) + text; delete b.heard }
@@ -588,7 +590,7 @@ export class Boards {
     for (const c of b.turns.flatMap(t => [...(t.trail || []), ...(t.sites || [])])) this.dropPictures(c)
     for (const p of [...(b.items || []), ...b.turns.flatMap(t => [...(t.gave || []), ...(t.added || []).flatMap(a => a.gave || [])])]) { if (p.shot) this.dropShot(p.shot); this.uploads.drop(p.file) }
     for (const f of b.frames) for (const shot of this.shotsOf(f)) for (const x of ['.png', '.json']) rmSync(join(this.home, 'shots', shot + x), { force: true })
-    for (const x of b.items || []) this.forget(x.id); this.boards.delete(i); this.bySession.delete(b.sessionID); this.live.delete(i); this.save(); this.emit({ type: 'gone', id: i }) // the project folder itself is never deleted
+    for (const x of b.items || []) this.forget(x.id); this.boards.delete(i); this.bySession.delete(b.sessionID); this.speed.clear(i); this.live.delete(i); this.save(); this.emit({ type: 'gone', id: i }) // the project folder itself is never deleted
   }
   setFolders(list) {
     if (!Array.isArray(list) || list.length > 200) throw bad('Those folders could not be read.')
@@ -669,6 +671,7 @@ export class Boards {
   /** The browser arrived, or could not be fetched. */
   browserHere(problem) { for (const i of [...this.unseen]) { const b = this.boards.get(i); if (!b) { this.unseen.delete(i); continue } if (problem) { b.shotError = problem; this.touch(b) } else { this.unseen.delete(i); b.shotError = null; this.capture(b) } } }
   async finish(b, how, error) {
+    this.speed.clear(b.id)
     const run = this.live.get(b.id), seen = b.notes.filter(n => n.status === 'seen')
     const before = new Map(seen.map(n => [n, n.seenShot ?? null]))
     if (how !== 'failed') await this.capture(b)
@@ -692,6 +695,7 @@ export class Boards {
     const d = e.data || {}, sid = d.sessionID || d.form?.sessionID
     if (e.type === 'session.created' && d.parentID && this.bySession.has(d.parentID)) { this.bySession.set(d.sessionID, this.bySession.get(d.parentID)); const p = this.boards.get(this.bySession.get(d.parentID)); if (p) this.guardrails(p, d.sessionID).catch(e => console.error(e.message)) }
     const b = sid && this.boards.get(this.bySession.get(sid)); if (!b) return
+    this.speed.hear(b, sid, e.type, d)
     const main = sid === b.sessionID, turn = b.turns.at(-1)
     switch (e.type) {
       case 'permission.asked': {

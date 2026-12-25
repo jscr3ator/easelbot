@@ -4,9 +4,9 @@ import { appendFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 const log = m => appendFileSync(join(process.env.EASELBOT_HOME, 'calls'), JSON.stringify({ ...m, dir: process.cwd() }) + '\n')
 const out = m => console.log(JSON.stringify(m)), news = (method, params) => out({ method, params: { threadId: 'T', ...params } })
-let id = 0, turn, url
+let id = 0, turn, url, writing
 const pending = new Map(), ask = (method, params) => new Promise(done => { pending.set(++id, done); out({ id, method, params: { threadId: 'T', ...params } }) })
-const finish = (status, error) => news('turn/completed', { turn: { id: turn, status, error } })
+const finish = (status, error) => { clearInterval(writing); news('turn/completed', { turn: { id: turn, status, error } }) }
 createInterface({ input: process.stdin }).on('line', async line => {
   const m = JSON.parse(line), ok = result => out({ id: m.id, result }), p = m.params
   log(m)
@@ -23,6 +23,7 @@ createInterface({ input: process.stdin }).on('line', async line => {
   turn = 'turn' + ++id
   ok({ turn: { id: turn } }); news('turn/started', { turn: { id: turn } })
   const text = p.input[0].text, item = item => news('item/completed', { item: { id: String(++id), ...item } })
+  if (text.startsWith('Slow tea')) { writing = setInterval(() => news('item/agentMessage/delta', { delta: 'Tea ' }), 80); return }
   if (text.startsWith('Pause here')) {
     news('turn/plan/updated', { plan: [{ step: 'Read', status: 'completed' }, { step: 'Check', status: 'inProgress' }] })
     item({ type: 'commandExecution', command: 'echo Ready', aggregatedOutput: 'Ready' })

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { damaged } from './saved.mjs'
+import { speedFor } from './speed.mjs'
 import { People, refuse, sees, secretFile } from './people.mjs'
 import { listen, report } from './report.mjs'
 import { createServer } from 'node:http'
@@ -73,6 +74,12 @@ const dropped = (id, revoked = false) => {
 /** Shows the project in the file manager. Only ever a folder, never a file, so nothing the agent made can be started this way. */
 function openFolder(dir) { if (!statSync(dir).isDirectory()) return; const c = spawn(process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open', [dir], { detached: true, stdio: 'ignore' }); c.on('error', e => console.error(e.message)); c.unref() }
 const boards = new Boards({ home, oc, emit, reserved: () => [port, oc.port] })
+boards.speed.send = list => {
+  for (const c of clients) if (c.speed && c.board && c.behind < 1e5 && !removing.has(c.board)) {
+    const m = speedFor(boards.boards, c.board, c.person, list); if (!m || (!m.rate && !c.moving)) continue
+    c.moving = !!m.rate; c.raw(pack(m))
+  }
+}
 const studio = new Studio(boards, undefined, port)
 // Canvases that run on another AI program go to that program on this computer; everything else goes to OpenCode.
 const programs = boards.programs = new Programs({ home, emit: e => boards.onEvent(e), readable: [join(home, 'uploads'), join(home, 'shots')], more: (dir, sid) => boards.connections(dir, sid) }), toOpenCode = oc.call
@@ -309,7 +316,7 @@ const live = net => (q, sock) => {
 const enters = net => (first, c) => {
     const person = net && typeof first?.key === 'string' ? people.who(first.key) : null; if (typeof first?.key !== 'string' || (!person && !allowed('Bearer ' + first.key, net ? net.key : key) && !(net?.far && people.device(first.key)))) return false; if (net?.far && !person) c.device = first.key
     let off = () => {}; c.net = !!net; c.far = !!net?.far; c.person = person; if (c.far) { c.pace = new Pace(text => c.raw({ text })); c.send = m => c.pace.say(m) } clients.add(c); here(); c.gone = () => { c.pace?.stop(); off(); term.close(); clients.delete(c); here() }; const term = new Terminal(oc, e => { if (c.behind < 4e6) c.send({ type: 'term', e }) })
-    c.hear = m => { if (m && typeof m === 'object' && ['at', 'view', 'draft', 'ink', 'note'].some(k => k in m)) return together(c, m); if (m?.hand) { if (!net) boards.hand(m.hand); return } if (m?.term) return net ? c.send({ type: 'term', e: { fail: 'Programs can only be started on the computer Easelbot runs on.' } }) : typed(term, m.term, c); off(); off = () => {}; c.board = typeof m?.watch === 'string' && sees(person, m.watch) ? m.watch : null; here(); if (c.board) try { off = boards.watch(m.watch, e => { if (e.type !== 'cast' || c.behind < 1.5e6) c.send({ type: 'web', id: m.watch, e }) }) } catch {} } // skips pictures for a slow viewer, never moves
+    c.hear = m => { if (m && typeof m === 'object' && ['at', 'view', 'draft', 'ink', 'note'].some(k => k in m)) return together(c, m); if (m?.hand) { if (!net) boards.hand(m.hand); return } if (m?.term) return net ? c.send({ type: 'term', e: { fail: 'Programs can only be started on the computer Easelbot runs on.' } }) : typed(term, m.term, c); off(); off = () => {}; c.speed = m?.speed === true; c.moving = false; c.board = typeof m?.watch === 'string' && sees(person, m.watch) ? m.watch : null; here(); if (c.board) try { off = boards.watch(m.watch, e => { if (e.type !== 'cast' || c.behind < 1.5e6) c.send({ type: 'web', id: m.watch, e }) }) } catch {} } // skips pictures for a slow viewer, never moves
     c.send({ type: 'ready', at: stamp }); return true
 }
 /** What someone types into a program they started. */

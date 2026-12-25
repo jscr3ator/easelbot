@@ -668,13 +668,33 @@ function renew() {
 /** `stamp` is how far the first look reached: when nothing has happened by the time the live connection is there, it is not asked for again. */
 let stamp; async function load() { const s = await api('GET', '/state'); stamp = s.at; if (version && s.version && s.version !== version) renew(); version ??= s.version; boards.clear(); for (const b of s.boards) boards.set(b.id, b); folders = s.folders; me = s.me || me; ownNews(); if (me.joined) idle ??= makeIdle({ stop: () => sock?.close(), told: () => store.alerts === '1' }); const bring = me.role === 'bring' && !me.mine?.models?.length; if (bring) me = { ...me, role: 'comment', bring }; { const h = $('#bring'); h.hidden = !bring; if (bring) h.replaceChildren(el('span', {}, me.mine ? 'Set up an AI in your own Easelbot first. Then you can ask for changes here.' : 'You can ask for changes with your own AI.'), !me.mine && el('button', { type: 'button', class: 'btn main', onclick: e => ownAI(e.currentTarget) }, 'Use my own AI')) } if (s.crew) agents.hear(s.crew); if (s.looks) picker.hear(s.looks); const guest = me.role !== 'own'; document.body.classList.toggle('guest', guest); document.body.classList.toggle('away', !!me.away); document.body.classList.toggle('watching', me.role === 'watch'); document.body.classList.toggle('commenting', me.role === 'comment'); $('#title').disabled = guest; if (guest) tool(canvas.mode); if (guest) { $('#home h1').textContent = `Shared by ${me.owner || 'a friend'}`; $('#home .hero p').textContent = me.role === 'watch' ? 'Open a canvas and watch it happen, live.' : me.role === 'comment' ? 'Open a canvas to watch and comment.' : 'Open a canvas to watch it, ask for changes, or circle what you don’t like.' } if (active && !boards.has(active)) select(null) }
 
-let sock; const sendLive = m => { if (sock?.readyState !== 1) return false; sock.send(JSON.stringify(m)); return true }, watch = id => sendLive({ watch: id })
+const meter = $('#speed'), speeds = [], speedOn = () => store.speed !== 'off'
+let fadeSpeed
+function speed(m) {
+  clearTimeout(fadeSpeed)
+  if (!m?.rate || !speedOn()) { meter.hidden = true; speeds.length = 0; meter.title = meter.lastElementChild.textContent = ''; meter.setAttribute('aria-label', 'AI writing speed'); meter.querySelector('polyline').removeAttribute('points'); return }
+  const value = x => (x.estimated ? '~' : '') + (x.rate < .5 ? '<1' : Math.round(x.rate)) + ' tok/s'
+  const label = `${m.estimated ? 'Estimated AI' : 'AI'} writing speed, ${m.rate < .5 ? 'under 1' : Math.round(m.rate)} output tokens per second`
+  let helper = 0
+  const parts = (m.parts || []).map(x => {
+    const b = boards.get(x.id), name = !x.main ? 'Helper ' + ++helper : b?.helps ? b.title : b?.turns.at(-1)?.who?.name
+    return [name, x.main && (b?.model ? nameOf(b.model) : b?.by)].filter(Boolean).join(' · ') + '  ' + value(x)
+  })
+  meter.title = [label, ...parts, m.estimated && '~ means estimated from the length of the text.'].filter(Boolean).join('\n')
+  meter.setAttribute('aria-label', label); meter.lastElementChild.textContent = value(m); meter.hidden = false
+  speeds.push(m.rate); if (speeds.length > 9) speeds.shift()
+  const low = Math.min(...speeds), high = Math.max(...speeds), mid = (high + low) / 2, scale = 10 / Math.max(5, mid, high - low)
+  meter.querySelector('polyline').setAttribute('points', speeds.map((n, i) => `${27 - (speeds.length - 1 - i) * 3.25},${7 - Math.round((n - mid) * scale)}`).join(' '))
+  fadeSpeed = setTimeout(() => speed(), 1600)
+}
+let sock; const sendLive = m => { if (sock?.readyState !== 1) return false; sock.send(JSON.stringify(m)); return true }, watch = id => { speed(); sendLive({ watch: id, speed: speedOn() }) }
 /** One live connection per tab. Everything that happens arrives here. */
 function news(m) {
   if (m.type === 'unsaved') return toast('Could not save your canvases. Check disk space and permissions. Keep Easelbot open while it tries again.')
   if (m.type === 'saved') return toast('Your canvases are saved again.')
   if (m.type === 'many') return m.list.forEach(news); if (m.type === 'app') return ownNews(m.app); if (m.type === 'hand') return takeOver(m.link)
   if (m.type === 'here' || m.type === 'mate') { if (m.type === 'here') { const was = company; company = m.here.some(p => p.board && p.board === active); if (company) seen(); if (company !== was) drafted() } return people.on(m) } if (m.type === 'note') return canvas.noteNode(m.id)?.hear?.(m); if (m.type === 'web') { if (m.id === active) { canvas.web.on(m.e); const c = m.e.type === 'cast' ? m.e.data : m.e.type === 'now' && m.e.cast; if (c) for (const f of casts) f(c) } return } if (m.type === 'term') return termNow?.hear(m.e); if (m.type === 'hi') return
+  if (m.type === 'speed') { if (m.id === active) speed(m); return }
   if (m.type === 'live') { const b = boards.get(m.id), was = b?.live; if (b) { b.live = m.live; if (m.id === active) { m.live.g = was?.g; player(); saying(b) } } return }
   if (m.type === 'board') { alertFor(boards.get(m.board.id), m.board); mentioned(boards.get(m.board.id), m.board); boards.set(m.board.id, m.board); if (m.board.id === active) seenAt[active] = Date.now(); if (contestNow && m.board.group === contestNow) contest(contestNow) } else if (m.type === 'folders') folders = m.folders; else if (m.type === 'looks') { picker.hear(m.looks); if (!picker.get(look)) look = null; return composer() } else if (m.type === 'crew') { agents.hear(m.agents); return composer() } else if (m.type === 'gone') { boards.delete(m.id); delete store['fold:' + m.id]; if (active === m.id) { select(null); return } }
   draw()
@@ -698,7 +718,7 @@ async function listen() {
     if (!navigator.onLine) await new Promise(done => addEventListener('online', done, { once: true }))
     const ok = await new Promise(done => {
       let ready = false, last = Date.now(); const w = sock = new WebSocket(`ws://${location.host}/live`), beat = setInterval(() => { if (Date.now() - last > 50000) w.close() }, 10000)
-      w.onopen = () => w.send(JSON.stringify({ key: store.access || '' })); w.onmessage = async e => { last = Date.now(); const m = JSON.parse(e.data); if (m.type !== 'hi') idle?.heard(); if (m.type === 'revoked') return done('revoked'); if (m.type !== 'ready') return news(m); ready = true; clearTimeout(late); late = 0; told = false; watch(active); const same = stamp && m.at === stamp; if (!same) await load().then(draw, () => {}); stamp = null }; w.onclose = () => { clearInterval(beat); done(ready) }
+      w.onopen = () => w.send(JSON.stringify({ key: store.access || '' })); w.onmessage = async e => { last = Date.now(); const m = JSON.parse(e.data); if (m.type !== 'hi') idle?.heard(); if (m.type === 'revoked') return done('revoked'); if (m.type !== 'ready') return news(m); ready = true; clearTimeout(late); late = 0; told = false; watch(active); const same = stamp && m.at === stamp; if (!same) await load().then(draw, () => {}); stamp = null }; w.onclose = () => { speed(); clearInterval(beat); done(ready) }
     }); termNow?.hear({ fail: 'The connection was lost, so this stopped.' })
     if (ok === 'revoked') return closed()
     late ||= setTimeout(lost, 3000) // a moment without it is nothing to worry anyone about
@@ -712,7 +732,7 @@ const setup = makeSetup({ pick: m => { model = m; store.model = JSON.stringify(m
   toast, canvas: cur, go: id => quiet(openProject(id)), modelsChanged: () => readModels().catch(() => {}), call: (what, b = {}) => { if (/Know|fromGitHub/.test(what)) known = {}; return act('POST', '/setup/' + what, { board: active, ...b }) },
   use(t, gift) { if (t) text.value = /^\//.test(t) ? t : [text.value, t].filter(Boolean).join('\n'); if (gift) give(gift); wrote(); text.focus() },
   agents: show => agents.page(show),
-  prefs: { get app() { return me.away || me.role !== 'own' ? null : me.app }, restart, program: b => act('POST', '/app', b), report: () => reportIt(), get theme() { return store.theme }, setTheme(t) { store.theme = t; paint(t); looks.sync() }, get alerts() { return store.alerts === '1' }, async setAlerts(on) { if (on && (!globalThis.Notification || await Notification.requestPermission() !== 'granted')) return false; store.alerts = on ? '1' : ''; return true }, get trust() { return store.trust || 'normal' }, setTrust: id => { const b = cur(); if (!b) { store.trust = id; return } b.trust = id; return act('PATCH', `/boards/${b.id}`, { trust: id }) }, model: () => cur()?.model || model, nameOf },
+  prefs: { get app() { return me.away || me.role !== 'own' ? null : me.app }, restart, program: b => act('POST', '/app', b), report: () => reportIt(), get theme() { return store.theme }, setTheme(t) { store.theme = t; paint(t); looks.sync() }, get speed() { return speedOn() }, setSpeed(on) { store.speed = on ? 'on' : 'off'; watch(active) }, get alerts() { return store.alerts === '1' }, async setAlerts(on) { if (on && (!globalThis.Notification || await Notification.requestPermission() !== 'granted')) return false; store.alerts = on ? '1' : ''; return true }, get trust() { return store.trust || 'normal' }, setTrust: id => { const b = cur(); if (!b) { store.trust = id; return } b.trust = id; return act('PATCH', `/boards/${b.id}`, { trust: id }) }, model: () => cur()?.model || model, nameOf },
 })
 const changes = makeChanges({ toast, ago, view, git: (what, b) => act('POST', `/boards/${active}/git/${what}`, b || {}), history: () => act('POST', `/boards/${active}/history`, {}), say: t => { shutView(); submit(t) } })
 /** Ctrl K: any canvas and anything you can do, by typing a few letters. */

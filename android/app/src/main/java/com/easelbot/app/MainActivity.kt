@@ -38,6 +38,17 @@ class CompanionModel(app: Application): AndroidViewModel(app) {
         private set
     fun counted(value: Boolean) { counted=value; count.on=value }
     fun used() { viewModelScope.launch(Dispatchers.IO) { count.say() } }
+    private val updates=Updates(app)
+    /** The newer version, if there is one, and if it should be shown on its own: "Not now" keeps it to the settings. */
+    var update by mutableStateOf<String?>(null)
+        private set
+    var telling by mutableStateOf(false)
+        private set
+    fun look() { viewModelScope.launch {
+        val found=withContext(Dispatchers.IO) { updates.look() } ?: return@launch
+        if(found!=update) { update=found; telling=!updates.quiet(found) }
+    } }
+    fun later() { update?.let(updates::later); telling=false }
     private val prefs=app.getSharedPreferences("display",0)
     var mode by mutableStateOf(prefs.getString("theme",null) ?: "Like my phone")
         private set
@@ -80,7 +91,7 @@ class MainActivity: ComponentActivity() {
             }
         }
     }
-    override fun onStart() { super.onStart(); model.links?.visible(true); model.used() }
+    override fun onStart() { super.onStart(); model.links?.visible(true); model.used(); model.look() }
     private var touched=0L
     // Somebody is reading: the line stays open. Told at most once every 20 seconds.
     override fun onUserInteraction() {
@@ -131,6 +142,12 @@ class MainActivity: ComponentActivity() {
             nav.navigate("projects")
         }
     }
+    val web=LocalUriHandler.current
+    fun get() {
+        val version=model.update ?: return
+        // No browser is rare, but it must not close the app.
+        try { web.openUri(download(version)); model.later() } catch(_: IllegalArgumentException) { model.later(); problem="Open easelbot.com on this phone to get the update." }
+    }
     val dest=route?.destination?.route
     val boardId=route?.arguments?.getString("id")?.boardId()
     val linkState=session?.computer?.state?.collectAsStateWithLifecycle()?.value
@@ -163,7 +180,7 @@ class MainActivity: ComponentActivity() {
             composable("settings") {
                 Settings(model.mode,account,session?.computer?.place,::back,model::theme,model.counted,model::counted,::computers,
                     { links.signOut(); model.connect(null); root("welcome") },
-                    { links.remove(it.room); model.connect(null); computers() })
+                    { links.remove(it.room); model.connect(null); computers() },update=model.update,get=::get)
             }
             for(path in listOf("projects","board/{id}")) composable(path) { entry ->
                 if(session!=null) CompositionLocalProvider(LocalShared provides host,LocalDestination provides this) {
@@ -193,6 +210,8 @@ class MainActivity: ComponentActivity() {
             CircularProgressIndicator(color=c.ink)
         }
     }
+    // Never in the middle of a canvas: only on the pages where nothing is going on.
+    if(model.telling && problem.isEmpty() && dest in listOf("welcome","computers","projects","settings")) model.update?.let { UpdateSheet(it,::get,model::later) }
     if(problem.isNotEmpty()) Sheet("Connection problem",{ problem="" }) {
         Words(problem)
         Gap(16); Action("Back") { problem="" }

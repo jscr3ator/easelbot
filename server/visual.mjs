@@ -73,4 +73,8 @@ export const inputs = (i = {}) => Object.entries(i).filter(([k, v]) => !dull.tes
 /** "list_orders" on "clay-shop" reads as "List orders". */
 export const action = (tool, app = '') => { const w = label(tool), a = label(app).split(' ')[0]; const cut = a.length > 2 && w.toLowerCase().startsWith(a.toLowerCase() + ' ') ? w.slice(a.length + 1) : w; return cap(cut.charAt(0).toUpperCase() + cut.slice(1), 60) }
 /** One call that OpenCode wrote as code: which app and tool it was for. */
-export const inCode = code => { const m = [...String(code || '').matchAll(/tools(?:\[\s*["'`]([\w.-]+)["'`]\s*\]|\.(\w+))(?:\[\s*["'`]([\w.-]+)["'`]\s*\]|\.(\w+))\s*\(/g)].at(-1); return m && { app: m[1] || m[2], tool: m[3] || m[4] } }
+export const inCode = code => {
+  const t = String(code || ''), m = [...t.matchAll(/tools(?:\[\s*["'`]([\w.-]+)["'`]\s*\]|\.(\w+))(?:(?:\[\s*["'`]([\w.-]+)["'`]\s*\]|\.(\w+)))?\s*\(/g)].at(-1); if (!m) return
+  const inner = m[3] || m[4], asked = {}; for (const x of t.slice(m.index + m[0].length).match(/^\s*\{([^{}]{0,2000})\}/)?.[1].matchAll(/["']?(\w+)["']?\s*:\s*(?:"([^"\\]*)"|'([^'\\]*)'|(-?\d+(?:\.\d+)?|true|false)\b)/g) || []) asked[x[1]] = x[2] ?? x[3] ?? x[4]
+  return { ...(inner ? { app: m[1] || m[2], tool: inner } : { name: m[1] || m[2] }), input: asked }
+}

@@ -77,9 +77,21 @@ export default {
     }
     if (u.hostname.startsWith('www.')) return Response.redirect(`https://${u.hostname.slice(4)}${path}${u.search}`, 301)
     if (path.startsWith('/film/') && q.method === 'GET') return clip(q, u, env)
-    if ((q.method !== 'GET' && !(q.method === 'HEAD' && path === '/')) || path === '/page.html' || path === '/home.html') return new Response(null, { status: 404 })
+    const name = path.match(/^\/([a-z0-9-]+)\/?$/)?.[1]
+    const landing = path === '/' || (name && !['open', 'add', 'online', 'count'].includes(name))
+    if ((q.method !== 'GET' && !(q.method === 'HEAD' && landing)) || path === '/page.html' || path === '/home.html' || path.startsWith('/pages/')) return new Response(null, { status: 404 })
     if (path === '/box.html') return new Response(box, { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': boxRules, ...plain } })
-    if (path === '/' && !u.hostname.endsWith('.workers.dev')) { const r = await env.ASSETS.fetch(new Request(new URL('/home.html', u), { headers: q.headers })); if (r.status !== 404) { const h = new Headers(r.headers); for (const [k, x] of Object.entries({ ...plain, ...safe, 'content-security-policy': homeRules, 'cache-control': 'no-cache, no-transform' })) h.set(k, x); return new Response(q.method === 'HEAD' ? null : r.body, { status: r.status, headers: h }) } }
+    if (landing && !u.hostname.endsWith('.workers.dev')) {
+      const asset = name ? `/pages/${name}.html` : '/home.html'
+      const r = await env.ASSETS.fetch(new Request(new URL(asset, u), { headers: q.headers }))
+      if (r.status !== 404) {
+        if (name && path.endsWith('/')) return Response.redirect(u.origin + '/' + name + u.search, 301)
+        const h = new Headers(r.headers)
+        for (const [k, x] of Object.entries({ ...plain, ...safe, 'content-security-policy': homeRules, 'cache-control': 'no-cache, no-transform' })) h.set(k, x)
+        return new Response(q.method === 'HEAD' || r.status === 304 ? null : r.body, { status: r.status, headers: h })
+      }
+    }
+    if (landing && name) return new Response(null, { status: 404 })
     const page = path === '/' || path === '/open' || path === '/add' || /^\/r\/[0-9a-f]{32}$/.test(path), r = await env.ASSETS.fetch(new Request(new URL(page ? '/page.html' : path, u), { headers: q.headers })), h = new Headers(r.headers); for (const [k, x] of Object.entries(plain)) h.set(k, x); if (page) { for (const [k, x] of Object.entries(safe)) h.set(k, x); h.set('content-security-policy', pageRules(u.host, u.protocol === 'https:')); h.set('cache-control', 'no-cache, no-transform') } return new Response(r.body, { status: r.status, headers: h })
   }
 }

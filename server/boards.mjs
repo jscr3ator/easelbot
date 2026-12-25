@@ -302,7 +302,7 @@ export class Boards {
   }
   /** Which connected app a tool belongs to, or null for the agent's own tools. */
   appOf(b, name, input) {
-    if (name === 'execute' && input?.code) { const m = inCode(input.code); return m && { app: m.app, tool: m.tool, input: {} } } if (/^(canvas|easelbot|loupe)_/.test(name) || jobOf(name) !== 'app') return null
+    if (name === 'execute' && input?.code) { const m = inCode(input.code); return m?.name ? this.appOf(b, m.name, m.input) : m && { app: m.app, tool: m.tool, input: m.input } } if (/^(canvas|easelbot|loupe)_/.test(name) || jobOf(name) !== 'app') return null
     const app = [...(this.setup?.reach(b.dir) || []).map(a => a.name), ...(this.setup?.others || [])].filter(k => name.startsWith(k + '_') || name.startsWith(k.replace(/-/g, '_') + '_')).sort((x, y) => y.length - x.length)[0] || (!this.programs?.of(b.model?.providerID) && name.match(/^([a-z][\w-]*?)_./i)?.[1]); return app ? { app, tool: name.slice(app.length + 1), input } : null
   }
   /** Keeps what an app answered as things to look at. */

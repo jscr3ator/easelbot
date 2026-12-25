@@ -5,7 +5,7 @@
   "compatibility_flags": ["nodejs_compat"],
   // The address Cloudflare gives it keeps working, also next to a domain of your own.
   "workers_dev": true,
-  "assets": { "directory": "./site", "binding": "ASSETS", "run_worker_first": ["/", "/home.html", "/open", "/add", "/page.html", "/box.html", "/online", "/r/*", "/v/*", "/host/*", "/account/*", "/film/*", "/count"], "html_handling": "none" },
+  "assets": { "directory": "./site", "binding": "ASSETS", "run_worker_first": ["/", "/home.html", "/open", "/add", "/page.html", "/box.html", "/online", "/r/*", "/v/*", "/host/*", "/account/*", "/film/*", "/pages/*", "/count"], "html_handling": "none" },
   // How many halls the waiting computers are spread over. One is enough for the first thousands of people; use 4 or 8 when it gets very busy.
   // PER_DAY is the most messages the whole website passes on in a day, PER_ROOM the most for one computer. At the limit it stops until midnight UTC, so the bill can not run away:
   // 40 million a day is at most about $9 a month on top of the plan. Change the number, put it online again, done.

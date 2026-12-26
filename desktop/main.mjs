@@ -43,7 +43,13 @@ function watch() {
 function heard(m) {
   if (m?.auto !== undefined) { auto = !!m.auto; if (!updater) watch() }
   if (m?.front && win) { if (win.isMinimized()) win.restore(); win.show(); win.focus() }
+  if (m?.pick) pickFolder(m.at)
   if (m?.check) updater?.check(); if (m?.page) outside('https://easelbot.com/#get'); if (m?.install && updater?.ready) { updater.restart = true; win?.close() }
+}
+/** The computer's own window for picking the folder to work in. Always answers, also when it is closed without picking. */
+async function pickFolder(at) {
+  let picked = null, wrong; try { const r = await dialog.showOpenDialog(win, { title: 'Choose a project folder', buttonLabel: 'Use this folder', ...(at && { defaultPath: at }), properties: ['openDirectory', 'createDirectory'] }); if (!r.canceled) picked = r.filePaths[0] || null } catch (e) { wrong = e.message; console.error(e.message) }
+  if (server?.connected) server.send({ picked, wrong })
 }
 /** The last thing that happens: a waiting new version takes the place of this one, unless the person switched that off. */
 const over = () => { try { if (auto || updater?.restart) updater?.finish() } catch (e) { console.error(e.message) } app.exit(0) }
@@ -57,7 +63,7 @@ function place() {
 async function open() {
   if (process.platform === 'linux' && process.env.APPIMAGE && (!process.env.EASELBOT_TEST || process.env.XDG_DATA_HOME)) try { addToMenu({ image: process.env.APPIMAGE, icon: join(root, 'icon.png'), note: join(app.getPath('userData'), 'menu') }) } catch (e) { console.error(e.message) }
   Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { label: 'Edit', submenu: ['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll'].map(role => ({ role })) }, { role: 'windowMenu' }]) : null)
-  win = new BrowserWindow({ ...place(), minWidth: 360, minHeight: 480, title: 'Easelbot', icon: join(root, 'icon.png'), backgroundColor: nativeTheme.shouldUseDarkColors ? '#111314' : '#eceeed', webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true } })
+  win = new BrowserWindow({ ...place(), minWidth: 360, minHeight: 480, title: 'Easelbot', icon: join(root, 'icon.png'), backgroundColor: nativeTheme.shouldUseDarkColors ? '#111314' : '#eceeed', webPreferences: { preload: join(root, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true } })
   win.loadFile(join(root, 'opening.html')); win.on('close', closing); win.on('closed', () => { win = null; app.quit() })
   const mine = u => { try { return new URL(u).origin === base } catch { return false } }, may = new Set(['notifications', 'clipboard-sanitized-write', 'fullscreen', 'pointerLock'])
   session.defaultSession.setPermissionRequestHandler((w, what, done, { requestingUrl }) => done(may.has(what) && (mine(requestingUrl) || what === 'fullscreen' || what === 'pointerLock')))

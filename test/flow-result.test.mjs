@@ -10,7 +10,7 @@ test('a website is live in Result, follows changes, and pictures stay one click 
   const before = (await board()).frames.at(-1).shot; await send('Change site'); await board(b => b.status === 'idle' && b.turns.length === 2 && b.frames.at(-1).shot !== before); await f.getByText('Black tea').waitFor()
   await f.locator('input').fill('half typed'); await f.locator('input').click(); assert.equal(await f.locator('input').inputValue(), 'half typed')
   await p.getByRole('button', { name: 'As on a phone' }).click(); await until(async () => (await p.locator('.rs-w').boundingBox()).width <= 391); await shot('result-phone'); assert.equal(await f.locator('input').inputValue(), 'half typed')
-  await p.getByRole('button', { name: 'Pictures' }).click(); await p.locator('.rs-p img').waitFor(); assert.equal(await p.locator('.rs-w').count(), 0); await p.getByRole('button', { name: 'Use it' }).click(); await f.locator('h1').waitFor()
+  await p.getByRole('button', { name: 'Pictures', exact: true }).click(); await p.locator('.rs-p img').waitFor(); assert.equal(await p.locator('.rs-w').count(), 0); await p.getByRole('button', { name: 'Use it' }).click(); await f.locator('h1').waitFor()
 })
 test('a site with its own server waits for one press, then runs', async t => {
   const { p, send, board, shot } = await flow(t); await send('Make server'); await board(b => b.status === 'idle' && b.turns.length); await look(p, 'result'); const go = p.getByRole('button', { name: 'Start it' }); await go.waitFor(); await shot('result-server'); assert.equal(await p.locator('.rs-w iframe').count(), 0, 'no server starts by itself')

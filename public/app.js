@@ -1,3 +1,4 @@
+import { makeFolders } from './folders.js'
 import { makeCanvas } from './canvas.js'
 import { el, findKey, icon, rich } from './kit.js'
 import { ideasNode, inside, placeOf, show, draftNode, musing } from './cards.js'
@@ -20,7 +21,7 @@ import { makePicker } from './pick.js'
 import { arrive, flip, ghost, glide, grow as unfold, pulse, rise, roll, soft, travel } from './motion.js'
 const $ = s => document.querySelector(s), store = localStorage
 for (const s of document.querySelectorAll('[data-i]')) s.replaceWith(icon(s.dataset.i))
-for (const [id, i] of Object.entries({ 'side-close': 'x', back: 'back', 'view-x': 'x', more: 'more', 'z-out': 'minus', 'z-in': 'plus', send: 'send', plus: 'plus', 't-undo': 'undo', 't-redo': 'redo', 't-more': 'more', 'home-menu': 'menu' })) $('#' + id).append(icon(i))
+for (const [id, i] of Object.entries({ 'side-close': 'x', back: 'back', 'view-x': 'x', more: 'more', 'z-out': 'minus', 'z-in': 'plus', send: 'send', plus: 'plus', attach: 'clip', 'in-folder': 'folder', 't-undo': 'undo', 't-redo': 'redo', 't-more': 'more', 'home-menu': 'menu' })) $('#' + id).append(icon(i))
 for (const b of document.querySelectorAll('[data-mode]')) b.append(icon({ hand: 'hand', draw: 'pencil', note: 'note', talk: 'talk' }[b.dataset.mode]))
 
 const code1 = location.hash.match(/^#t=([0-9a-f]{48})(?:\.[\w-]{43})?$/)?.[1], handed = location.hash.match(/^#with=(.{40,400})$/)?.[1]; if (code1) store.print = location.hash.split('.')[1] || ''; if (handed) history.replaceState(null, '', '/')
@@ -155,8 +156,14 @@ function chips() {
 }
 const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files')
 addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); if (watches() || me.role === 'comment') return; document.body.dataset.drop = !active || e.target.closest?.('#dock') ? 'message' : 'canvas' }); addEventListener('dragleave', e => { if (!e.relatedTarget) delete document.body.dataset.drop })
+/** A folder dropped on the start page is the one to work in. Only the downloaded app knows where it is, a browser never says. */
+function droppedFolder(f) {
+  if (active || me.role !== 'own' || !me.disk) return toast('A folder can’t go into a message. Drop the files in it instead.')
+  const path = me.disk === 'native' && window.easelbotPath?.(f); if (!path) { toast('A browser doesn’t say where that folder is. Pick it here.'); return disk.box($('#in-folder')) }
+  quiet(act('POST', '/disk', { at: path }).then(d => { if (!d.ok) return toast('Pick a project folder, not your whole home folder.'); dir = d.path; composer(); text.focus() }))
+}
 addEventListener('drop', e => {
-  if (!hasFiles(e)) return; e.preventDefault(); if (watches() || me.role === 'comment') return; const to = document.body.dataset.drop, fs = [...e.dataTransfer.files]; delete document.body.dataset.drop; if (to === 'message') return void giveFiles(fs)
+  if (!hasFiles(e)) return; e.preventDefault(); if (watches() || me.role === 'comment') return; const to = document.body.dataset.drop, its = [...e.dataTransfer.items].filter(i => i.kind === 'file').map(i => [i.getAsFile(), i.webkitGetAsEntry?.()?.isDirectory]), fs = its.length ? its.filter(x => !x[1]).map(x => x[0]).filter(Boolean) : [...e.dataTransfer.files], one = its.find(x => x[1]); delete document.body.dataset.drop; if (one) droppedFolder(one[0]); if (!fs.length) return; if (to === 'message') return void giveFiles(fs)
   const pics = fs.filter(f => f.type.startsWith('image/')), rest = fs.filter(f => !pics.includes(f)); if (pics.length) pinPictures(pics, canvas.spotAt(e.clientX, e.clientY)); if (rest.length) giveFiles(rest)
 })
 addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])]; if (!fs.length || e.target.matches?.('.sticky textarea,.note-in')) return; e.preventDefault(); if (watches() || me.role === 'comment') return; if (active && document.activeElement === $('#stage')) pinPictures(fs.filter(f => f.type.startsWith('image/'))); else giveFiles(fs) })
@@ -547,7 +554,7 @@ const picker = makePicker({ act, toast, onPick: l => { look = l?.id || null; if 
 function composer() {
   told()
   { const w = $('#whose'), m = myAI(); w.hidden = !(me.mine || canHand()) || !cur(); if (!w.hidden) w.replaceChildren(icon(m ? 'model' : 'people'), el('span', {}, m ? `Your ${m.name}` : `${me.owner || 'Their'}’s AI`)) }
-  const b = cur(); options(); room(); { const l = $('#later'); l.hidden = !(canQueue() && b?.status === 'working' && !apart && !myAI() && (text.value.trim() || gave().length)); l.disabled = sending || gave().some(x => x.wait) }
+  const b = cur(); options(); room(); $('#in-folder').hidden = !!b || me.role !== 'own' || !!me.mine || !me.disk; $('#attach').hidden = me.role !== 'own' || !!me.mine; { const l = $('#later'); l.hidden = !(canQueue() && b?.status === 'working' && !apart && !myAI() && (text.value.trim() || gave().length)); l.disabled = sending || gave().some(x => x.wait) }
   if (!beside()) { apart = false; apartModel = null }
   { const p = $('#who'), going = b?.status === 'working' && !apart; p.hidden = me.role !== 'own' || !!me.mine; const w = agents.who(), team = w === 'team' && canTeam(), g = going ? null : team ? null : w === 'auto' || w === 'team' ? agents.guess(text.value, lastWho(b)) : null, a = going ? b.turns.at(-1)?.who : team ? null : w === 'auto' || w === 'team' ? (text.value.trim() && g?.agent) || null : agents.get(w), m = (apart && apartModel) || a?.model || (!going && b?.main) || (b ? b.model || model : model), own = levelsOf(m), level = reasoning(own, going ? b.turns.at(-1)?.think || b.think : a?.model && a.think || (b ? b.think : think)), many1 = !b && versus.length > 1
     const name = (apart ? 'New: ' : '') + (many1 ? 'Several AIs' : team ? 'Team' : a ? a.name : going ? 'Working' : 'Auto'), sig = JSON.stringify([name, a?.look, a?.id, nameOf(m), level, going, g?.why, agents.on().slice(0, 3).map(x => [x.id, x.look])]); if (sig !== whoSig) { const was = whoSig && JSON.parse(whoSig)[0]; whoSig = sig; const lead = many1 ? icon('grid') : team ? icon('people') : a ? agentFace(a, 22, going ? 'busy' : '') : going ? icon('model') : many(agents.on(), 24), tx = el('b', {}, name); p.replaceChildren(lead, tx, !many1 && el('span', {}, nameOf(m)) || '', !many1 && level && own.length > 1 ? el('small', { class: 'lvl-n' }, levelName(level)) : '', icon('chev')); p.disabled = going && !beside(); p.title = going ? `Reads what you add while it works. ${nameOf(m)}${level ? `, thinking: ${levelName(level)}` : ''}` : many1 ? 'Compare several AIs' : `${team ? 'Several agents at the same time' : a ? a.name + (g?.why ? `, because of ${g.why === 'your question' ? g.why : `“${g.why}”`}` : '') : 'Whoever fits your words'}. ${nameOf(m)}${level ? `, thinking: ${levelName(level)}` : ''}`; if (was && was !== name) { pulse(lead); roll(tx) } } }
@@ -569,10 +576,13 @@ function whoMenu(at = $('#who')) {
 }
 $('#who').onclick = () => !cur() && versus.length > 1 ? modelMenu($('#who')) : whoMenu()
 const setMode = m => { const b = cur(); mode = store.mode = m; if (b) { b.mode = m; patch(b, { mode: m }) } composer() }
+/** The folder to work in. An older Easelbot on the other computer can't show its folders, there only the path can be typed. */
+const disk = makeFolders({ call: b => api('POST', '/disk', b), pop, closePop, toast, how: () => me.disk, now: () => dir, set: v => { dir = v; composer(); text.focus() } })
+$('#in-folder').onclick = e => disk.pick(e.currentTarget); $('#attach').onclick = () => pickFiles(giveFiles)
 /** Everything you may want to add to a message, out of the way until you want it. */
 $('#plus').onclick = e => {
   const at = e.currentTarget, b = cur(), planning = (b ? b.mode : mode) === 'plan'; if (me.role !== 'own') return pickFiles(giveFiles); const flag = (i, name, sub, on, fn) => el('button', { type: 'button', class: 'mi two', role: 'menuitemcheckbox', 'aria-checked': String(on), onclick: () => { closePop(true); fn(); if ($('#pop').hidden) text.focus() } }, icon(i), el('span', {}, name, el('small', {}, sub)), on ? icon('check') : '')
-  pop(at, [item('clip', 'Pictures or files', () => pickFiles(giveFiles)), item('image', b ? 'Try another look' : 'Pick a look', () => picker.show(look), { note: 'Websites' }), el('hr'), flag('eye', 'Plan first', 'Suggests, changes nothing yet', planning, () => setMode(planning ? 'make' : 'plan')), flag('flag', 'Keep going until it’s done', 'Checks its own work and carries on', goalOn, () => { goalOn = !goalOn; composer() }), !b && flag('folder', 'Use an existing folder', dir || 'Otherwise it starts a new one', !!dir, () => ask($('#plus'), 'Project folder', dir, 'Use folder', v => { dir = v; composer() }, 'Paste the path of an existing project, or leave it empty to start a new one.')), !b && flag('grid', 'Compare several AIs', 'The same request, side by side', versus.length > 1, () => { versus = versus.length > 1 ? [] : model ? [{ id: model.id, providerID: model.providerID }] : []; composer(); if (versus.length) modelMenu($('#who')) })], { label: 'Add to this message', cls: 'plus' })
+  pop(at, [item('clip', 'Pictures or files', () => pickFiles(giveFiles)), item('image', b ? 'Try another look' : 'Pick a look', () => picker.show(look), { note: 'Websites' }), el('hr'), flag('eye', 'Plan first', 'Suggests, changes nothing yet', planning, () => setMode(planning ? 'make' : 'plan')), flag('flag', 'Keep going until it’s done', 'Checks its own work and carries on', goalOn, () => { goalOn = !goalOn; composer() }), !b && flag('folder', 'Use an existing folder', dir || 'Otherwise it starts a new one', !!dir, () => me.disk ? disk.box($('#plus')) : ask($('#plus'), 'Project folder', dir, 'Use folder', v => { dir = v; composer() }, 'Paste the path of an existing project, or leave it empty to start a new one.')), !b && flag('grid', 'Compare several AIs', 'The same request, side by side', versus.length > 1, () => { versus = versus.length > 1 ? [] : model ? [{ id: model.id, providerID: model.providerID }] : []; composer(); if (versus.length) modelMenu($('#who')) })], { label: 'Add to this message', cls: 'plus' })
 }
 /** What I am typing shows up for the others while I type it. */
 let draftT = 0; const drafted = () => { if (draftT) return; draftT = setTimeout(() => { draftT = 0; if (company) sendLive({ draft: text.value }) }, 160) }

@@ -13,6 +13,15 @@ test('the app says when a new version is ready, restarts when asked, and can be 
   await p.keyboard.press('Escape'); await fresh.click(); await until(() => heard.some(m => m.install)); assert.equal(await fresh.textContent(), 'Restarting…')
   assert.equal((await p.request.post(base + '/api/app', { data: { do: 'install' } })).status(), 401); assert.ok((await api('/api/app', { do: 'nothing' })).ok())
 })
+test('a new version announces itself after a start, also on a canvas, and Later leaves only the button', async t => {
+  const heard = []; let child; const { p, send, board, base, key } = await flow(t, { reducedMotion: 'reduce', more: { EASELBOT_DESKTOP: '1' }, line: { hear(m) { child = this; heard.push(m) } } }), api = (path, data) => p.request.post(base + path, { data, headers: { authorization: 'Bearer ' + key } }), card = p.locator('#newer'), top = p.locator('#fresh-top'), any = p.locator('#fresh:visible, #fresh-top:visible'), shot = n => process.env.FLOW_SHOTS && p.screenshot({ path: `${process.env.FLOW_SHOTS}/newer-${n}.png` }); await until(() => heard.length)
+  assert.ok(await card.isHidden()); child.send({ update: { state: 'getting', version: '9.9.9', percent: 40 } }); await card.getByText('Easelbot 9.9.9 is out').waitFor(); await card.getByText('40%').waitFor(); assert.equal(await card.getByText('Update now').count(), 0); assert.equal(await card.getByRole('link').getAttribute('href'), 'https://easelbot.com/updates#9.9.9')
+  child.send({ update: { state: 'ready', version: '9.9.9' } }); await card.getByText('Update now').waitFor(); await shot('home')
+  await send('Pause here'); await top.waitFor(); await until(() => card.isHidden()); await p.click('#back'); await card.getByText('still working').waitFor(); await shot('busy'); const b = await board(b => b.status === 'working'); await api(`/api/boards/${b.id}/stop`, {}); await card.getByText('Your projects stay').waitFor(); assert.equal(await any.count(), 1)
+  await card.getByText('Later').click(); assert.ok(await card.isHidden()); await p.reload(); await any.waitFor(); assert.ok(await card.isHidden())
+  await p.evaluate(() => sessionStorage.clear()); await p.reload(); await card.getByText('Update now').click(); await until(() => heard.some(m => m.install)); await until(async () => await any.innerText() === 'Restarting…')
+  child.send({ update: { state: 'page', version: '9.9.9' } }); await card.waitFor()
+})
 test('without a browser for the pictures it gets one, and says so when that fails', async t => {
   let asked = 0; const s = createServer((q, r) => { asked++; r.writeHead(404).end() }); await new Promise(ok => s.listen(0, '127.0.0.1', ok)); t.after(() => s.close())
   const { p } = await flow(t, { more: { EASELBOT_BROWSER: 'own', PLAYWRIGHT_DOWNLOAD_HOST: 'http://127.0.0.1:' + s.address().port } }), box = p.locator('#first .need')

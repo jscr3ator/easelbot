@@ -38,7 +38,7 @@ const test = process.env.EASELBOT_TEST && /^http:\/\/127\.0\.0\.1:\d+$/.test(pro
 function watch() {
   updater = new Updater({ version: app.getVersion(), dir: join(app.getPath('userData'), 'updates'), base: test, fetch: (u, o) => net.fetch(u, o), tell: update => { if (server?.connected) server.send({ update }) } }); if (process.env.EASELBOT_TEST && !test) return
   let next, missed = 0; const look = async () => { clearTimeout(next); if (auto) missed = await updater.check() ? 0 : missed + 1; soon(missed ? Math.min(6 * 3600e3, 60e3 * 4 ** (missed - 1)) : 6 * 3600e3) }, soon = ms => { clearTimeout(next); next = setTimeout(look, ms); next.unref() }
-  soon(test ? 500 : 15000); powerMonitor.on('resume', () => { if (missed) soon(20000) })
+  soon(test ? 500 : 5000); powerMonitor.on('resume', () => { if (missed) soon(20000) })
 }
 function heard(m) {
   if (m?.auto !== undefined) { auto = !!m.auto; if (!updater) watch() }

@@ -378,11 +378,11 @@ export class Boards {
   }
   /** What a model is called, for people. */
   nameOf(m) { return m ? this.models?.find(x => x.id === m.id && x.providerID === m.providerID)?.name || String(m.id) : '' }
-  /** Sets the reasoning level the person picked, or the nearest one this model has. */
+  /** Sets the reasoning level picked for this one message, or for the canvas, or the nearest one this model has. */
   async pace(b) {
     if (!b.model) return
     if (!this.levels) await this.loadModels?.().catch(() => {})
-    const level = reasoning(this.levels?.get(`${b.model.providerID}/${b.model.id}`), b.think), want = `${b.model.providerID}/${b.model.id}#${level || ''}`
+    const level = reasoning(this.levels?.get(`${b.model.providerID}/${b.model.id}`), b.turns.at(-1)?.think || b.think), want = `${b.model.providerID}/${b.model.id}#${level || ''}`
     if ((b.paced ?? `${b.model.providerID}/${b.model.id}#`) === want) return
     try { await this.oc.call('POST', `/api/session/${b.sessionID}/model`, { model: { id: b.model.id, providerID: b.model.providerID, ...(level && { variant: level }) } }); b.paced = want } catch (e) { console.error('Could not set the thinking level:', e.message) }
   }
@@ -425,7 +425,7 @@ export class Boards {
     return { files, pics, words: attachmentText(words) }
   }
   keepShot(data) { const shot = id(16); writeFileSync(join(this.home, 'shots', shot + '.png'), data); return shot }
-  async prompt(i, text, extra = '', attached, { goal, skills, agent, by, team, who, look, about } = {}) {
+  async prompt(i, text, extra = '', attached, { goal, skills, agent, by, team, who, look, about, think } = {}) {
     const b = this.get(i); this.free(b); if (team && !b.helps && b.mode !== 'plan') extra += teamRequest(this.crew?.roster()); else if (!b.helps && b.mode !== 'plan' && delegates(text)) extra += delegateRequest; if (/^!\s*\S/.test(text || '')) return this.shell(b, text.trim().slice(1).trim())
     const a = this.attach(b, attached); text = str(text || (a.pics.length ? 'Have a look at this.' : ''), 20000, 'The message'); await this.settleUndo(b)
     skills = (Array.isArray(skills) ? skills : []).filter(s => typeof s === 'string' && s.length < 200).slice(0, 10); agent = typeof agent === 'string' && agent.length < 100 ? agent : null
@@ -436,7 +436,7 @@ export class Boards {
       try { add.message = await this.send(b, `${body}${a.words}${extra}${interrupt}`, a.files, more); if (this.delivered.has(add.message)) add.seen = Date.now(); this.touch(b) } catch (e) { now.added = now.added.filter(x => x !== add); this.touch(b); throw e } return
     }
     if (goal) b.goal = { text, state: 'active' }
-    const turn = { id: id(), text, at: Date.now(), reply: '', files: [], safe: tracked(b.dir), ...(b.model && { ai: this.nameOf(b.model) }), ...(by && { by }), ...(one && { who: { id: one.agent.id, name: one.agent.name, look: one.agent.look, ...(one.why !== null && { why: one.why }) } }), ...(goal && { goal: true }), ...(a.pics.length && { gave: a.pics }) }
+    const turn = { id: id(), text, at: Date.now(), reply: '', files: [], safe: tracked(b.dir), ...(b.model && { ai: this.nameOf(b.model) }), ...(levelLike(think) && { think }), ...(by && { by }), ...(one && { who: { id: one.agent.id, name: one.agent.name, look: one.agent.look, ...(one.why !== null && { why: one.why }) } }), ...(goal && { goal: true }), ...(a.pics.length && { gave: a.pics }) }
     b.turns.push(turn); this.touch(b)
     try { const message = await this.send(b, (command ? body : text) + a.words + extra, a.files, more); if (message) turn.message = message } catch (e) { b.turns = b.turns.filter(t => t !== turn); if (goal) b.goal = null; this.touch(b); throw e }
   }
@@ -450,9 +450,11 @@ export class Boards {
   async next(b, pick) {
     if (this.sending?.has(b.id)) return; if (!pick && b.queue?.[0]?.by && b.queue[0].by.id !== 'owner' && b.trust === 'free') { b.held = 'The AI may do anything here without asking, so a message from someone else waits for you.'; return this.touch(b) }
     const n = pick ? b.queue?.find(x => x.id === pick) : b.queue?.[0]; if (!n) { if (pick) throw bad('That message is gone already.', 404); return } (this.sending ??= new Set()).add(b.id)
-    try { b.queue = b.queue.filter(x => x !== n); delete b.held; await this.prompt(b.id, n.text, '', n.attached, { ...n.more, by: n.by }) } catch (e) { if (this.boards.has(b.id)) { b.queue.unshift(n); b.held = e.message; this.touch(b) } if (pick) throw e } finally { this.sending.delete(b.id) }
+    try { b.queue = b.queue.filter(x => x !== n); delete b.held; await this.prompt(b.id, n.text, '', n.attached, { ...n.more, by: n.by, think: n.think }) } catch (e) { if (this.boards.has(b.id)) { b.queue.unshift(n); b.held = e.message; this.touch(b) } if (pick) throw e } finally { this.sending.delete(b.id) }
     if (!pick && b.status !== 'working' && b.queue?.length) await this.next(b) // a command is over at once, and nothing would call the next one
   }
+  /** How long it thinks about one waiting message. The canvas keeps its own level. */
+  ponder(i, qid, think) { const b = this.get(i), n = b.queue?.find(x => x.id === qid); if (!n) throw bad('That message is gone already.', 404); if (!levelLike(think)) throw bad('That is not a thinking level.'); n.think = think; this.touch(b) }
   unqueue(i, qid) { const b = this.get(i); b.queue = (b.queue || []).filter(x => x.id !== qid); if (!b.queue.length) { delete b.queue; delete b.held } this.touch(b) }
   /** Gets a canvas ready for one of the crew: its own AI if it has one, otherwise the one the person picked. How it works is only told when that is news. */
   async asAgent(b, a) {

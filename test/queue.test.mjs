@@ -28,3 +28,15 @@ test('after Stop the waiting messages stay until they are sent', async t => {
   await p.locator('#queue').getByText('Send now').click(); await board(b => b.turns.length === 2 && !b.queue?.length)
   await until(() => prompts()[1]?.startsWith('Afterwards'))
 })
+
+test('the level is shown, and one waiting message can think harder than the rest', async t => {
+  const { p, base, key, board, send, calls, shot } = await flow(t, { reducedMotion: 'reduce' }), efforts = () => calls().filter(c => c.method === 'turn/start').map(c => c.params.effort), level = p.locator('#who .lvl-n')
+  await send('Brew one'); await p.waitForSelector('#live:visible'); assert.equal(await level.innerText(), 'Low')
+  for (const x of ['Second', 'Third']) { await p.fill('#text', x); await p.click('#later'); await p.waitForSelector(`#queue .q-m:has-text("${x}")`) }
+  const second = p.locator('.q-m', { hasText: 'Second' }).locator('.q-l'); assert.equal(await second.innerText(), 'Low'); await second.click()
+  await p.waitForSelector('#pop:has-text("for this message only")'); await shot('level'); await p.locator('#pop .lvl', { hasText: 'High' }).click(); await until(async () => await second.innerText() === 'High')
+  assert.equal(await p.locator('.q-m', { hasText: 'Third' }).locator('.q-l').innerText(), 'Low'); assert.equal(await level.innerText(), 'Low'); await shot('levels')
+  const b = await board(b => b.queue?.length === 2), to = (id, think, who = key) => p.request.patch(`${base}/api/boards/${b.id}/queue/${id}`, { data: { think }, headers: { authorization: 'Bearer ' + who } }).then(r => r.status())
+  assert.equal(await to('nobody', 'high'), 404); assert.equal(await to(b.queue[0].id, 'x; rm'), 400); assert.equal(await to(b.queue[0].id, 'high', 'wrong'), 401)
+  const done = await board(b => b.turns.length === 3 && b.status === 'idle' && !b.queue?.length); assert.deepEqual(efforts(), ['low', 'high', 'low']); assert.equal(done.think, 'low')
+})

@@ -25,7 +25,7 @@
     <button class="chip2 look" id="look-one" aria-haspopup="menu"></button><button class="chip2" id="past" hidden></button><button class="chip2" id="goal-now" hidden></button>
     <span class="grow"><span id="speed" hidden role="img" aria-label="AI writing speed"><svg width="28" height="14" aria-hidden="true"><polyline fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg><span aria-hidden="true"></span></span></span>
     <button class="btn slim" id="keep" hidden>Keep this one</button>
-    <span class="who"></span><button class="btn slim" id="share">Share</button>
+    <span class="who"></span><button class="btn slim main" id="fresh-top" hidden></button><button class="btn slim" id="share">Share</button>
     <button class="ic solo" id="more" aria-label="More" title="More"></button>
   </header>
   <div id="zoom" class="group" role="group" aria-label="Zoom"><button class="ic" id="z-out" aria-label="Zoom out" title="Zoom out"></button><button id="z-fit" title="Fit everything">100%</button><button class="ic" id="z-in" aria-label="Zoom in" title="Zoom in"></button></div>
@@ -64,6 +64,7 @@
   <aside id="view" aria-label="Viewer" hidden><header><div id="view-t"></div><button class="ic" id="view-x" aria-label="Close" title="Close"></button></header><div id="view-b"></div></aside>
 </main>
 <div id="sheet" role="dialog" aria-modal="true" hidden></div>
+<section id="newer" aria-label="New version" aria-live="polite" hidden></section>
 <div id="toast" role="status"></div>
 <div id="pop" role="dialog" hidden></div>
 <script type="module" src="/app.js"></script>

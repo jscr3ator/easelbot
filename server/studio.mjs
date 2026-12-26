@@ -583,6 +583,7 @@ export class Studio {
     const busy = () => b.status === 'working' || this.boards.live?.has(id)
     if (action === 'open') {
       clearTimeout(session.timer)
+      await this.boards.wake?.(b)
       if (await this.boards.front?.(b) === false) throw bad(noFront)
       const folder = !b.previewURL && previewFolder(root, true, madeAlone(b))
       const { url } = await resolvePreview(b)

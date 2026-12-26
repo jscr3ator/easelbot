@@ -652,8 +652,14 @@ export class Boards {
     let p = await resolvePreview(b); if (p.needsDev) { await this.startDev(i); p = await resolvePreview(b) } if (!p.url) throw bad('There is no page to use yet.')
     const u = new URL(p.url), here = u.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(u.hostname); if (here && this.reserved().includes(Number(u.port || 80))) throw bad('That address belongs to Easelbot itself.'); if (here && !b.previewURL && !b.devURL && u.pathname === '/') { const page = madePage(b); if (page) u.pathname = '/' + page.split('/').map(encodeURIComponent).join('/') } return { url: u.href, here }
   }
+  /** A page that asks its own server for things is empty without it. In a project Easelbot made, where the AI may run programs anyway, it is started once a piece of work is done. */
+  async wake(b) {
+    if (b.trust === 'careful' || !this.own(b) || !needsServer(b.dir) || (b.previewURL && !(b.devURL && b.serverOld))) return
+    const run = b.devURL ? restartDev : startDev; b.serverOld = false
+    try { b.previewURL = await run(b.dir); b.devURL = true } catch (e) { b.previewURL = null; delete b.devURL; console.error('Could not start the project:', e.message) } // then the page is shown by itself, as before
+  }
   async shoot(b) {
-    await this.front(b)
+    if (this.waking?.delete(b.id)) await this.wake(b); await this.front(b)
     const p = await resolvePreview(b), ext = !b.previewURL && findExtension(b.dir); if (ext && (!p.url || ext === b.dir)) return this.shootExtension(b); if (!p.url) return b.app && this.reopen(b)
     const view = b.view; let s; try { s = await takeShot(p.url, view) } catch (e) { // code or data is not a picture of the work: try the front of the site, and otherwise keep what is there
       if (!e.noPage) throw e; const front = new URL('/', p.url).href; if (front === p.url) return; s = await takeShot(front, view).catch(e => { if (!e.noPage) throw e }); if (!s) return; p.url = front; if (b.previewURL) b.previewURL = front
@@ -691,7 +697,7 @@ export class Boards {
     this.speed.clear(b.id)
     const run = this.live.get(b.id), seen = b.notes.filter(n => n.status === 'seen')
     const before = new Map(seen.map(n => [n, n.seenShot ?? null]))
-    if (how !== 'failed') await this.capture(b)
+    if (how === 'done') (this.waking ??= new Set()).add(b.id); if (how !== 'failed') await this.capture(b)
     for (const n of seen) {
       const end = lately(b), newer = !!end && before.get(n) !== (end.shot || end.id)
       n.status = newer ? 'done' : how === 'done' ? 'answered' : how; // a note goes first, so a new picture means it was carried out, even when the rest was stopped

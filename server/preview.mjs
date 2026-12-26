@@ -43,7 +43,7 @@ async function open(root, behind) {
     if (to) return r.writeHead(302, { location: to + (q.url.match(/\?.*/)?.[0] || ''), 'cache-control': 'no-store' }).end()
     if (!f && behind && !path.split('/').some(s => s.startsWith('.'))) return pass(q, r, behind)
     if (!f && q.url === '/favicon.ico') return r.writeHead(204).end()
-    if (!f) return read && /text\/html/.test(q.headers.accept || '') ? r.writeHead(404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(missing) : r.writeHead(404, { 'content-type': 'text/plain' }).end('Not found')
+    if (!f) return read && /text\/html/.test(q.headers.accept || '') ? r.writeHead(404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(missing) : r.writeHead(404).end() // no words: a page that asked for data would show them as if they were the data
     const t = types[extname(f).toLowerCase()] || 'application/octet-stream'
     r.writeHead(200, { 'content-type': /text|json|javascript|svg/.test(t) ? t + '; charset=utf-8' : t, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
     q.method === 'HEAD' ? r.end() : createReadStream(f).on('error', () => r.destroy()).pipe(r)
@@ -94,17 +94,17 @@ export function needsServer(dir) {
   return pages.some(d => existsSync(join(dir, d, 'index.html')) && readdirSync(join(dir, d)).filter(f => /\.(html?|m?js)$/.test(f) && !/^(server|test)|\.test\./.test(f)).slice(0, 20).some(f => /\bfetch\s*\(|new\s+(EventSource|WebSocket)\b|XMLHttpRequest|<form[^>]+action=/i.test(read(join(dir, d, f)))))
 }
 const dev = new Map()
-export async function restartDev(dir) { const d = dev.get(dir); if (d) { dev.delete(dir); await new Promise(ok => { d.child.once('exit', ok); stopChild(d.child); setTimeout(ok, 2500) }) } return startDev(dir) }
+export async function restartDev(dir) { const d = dev.get(dir); if (d) { dev.delete(dir); await new Promise(ok => { d.child.once('exit', ok); stopChild(d.child); setTimeout(ok, 2500) }) } return startDev(dir, d && await d.url.then(u => Number(new URL(u).port), () => 0)) }
 const answers = port => new Promise(ok => { const s = connect(port, '127.0.0.1', () => { s.destroy(); ok(true) }); s.on('error', () => ok(false)) })
 /** The page to show for a local address: code, data and other files are never the page, so those lead to the front of the site. */
 export const pageOf = url => { if (!url) return null; const u = new URL(url), end = u.pathname.split('/').pop(); return (/\.[a-z0-9]{1,8}$/i.test(end) && !/\.(x?html?|php)$/i.test(end)) || /^\/(api|node_modules|vendor|assets|static|src|@\w+)\//.test(u.pathname) ? u.origin + '/' : url }
 export const findLocalUrl = text => String(text).replace(/\x1b\[[0-9;]*m/g, '').match(/https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):\d{2,5}(?:\/[\w\-./]*)?/)?.[0].replace('0.0.0.0', 'localhost') || null
 
 /** Starts the project's own dev command. Only ever called because the person clicked the button. */
-export function startDev(dir) {
+export function startDev(dir, again) {
   if (dev.has(dir)) return dev.get(dir).url
   const own = serverFile(dir), script = devScript(dir); if (!script && !own) throw new Error('This project has no dev command.')
-  if (own && (!script || stillPage(dir) || !existsSync(join(dir, 'index.html')))) return serve(dir, own.run)
+  if (own && (!script || stillPage(dir) || !existsSync(join(dir, 'index.html')))) return serve(dir, own.run, again)
   const pm = existsSync(join(dir, 'bun.lock')) || existsSync(join(dir, 'bun.lockb')) ? 'bun' : existsSync(join(dir, 'pnpm-lock.yaml')) ? 'pnpm' : existsSync(join(dir, 'yarn.lock')) ? 'yarn' : 'npm'
   const child = launch(pm, ['run', script], { cwd: dir, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, BROWSER: 'none', FORCE_COLOR: '0' } })
   const url = new Promise((ok, no) => {
@@ -117,9 +117,9 @@ export function startDev(dir) {
   dev.set(dir, { child, url }); return url
 }
 /** Runs the project's own server on a free port. Only when the person pressed Use it, or the agent may run programs here anyway. */
-function serve(dir, [bin, args]) {
+function serve(dir, [bin, args], again) { // `again` is the address it had, so a page that is open keeps working
   const url = (async () => {
-    const port = await new Promise((ok, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)) }) }), child = launch(bin, args, { cwd: dir, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', FORCE_COLOR: '0' } }); let out = '', gone = false
+    const free = at => new Promise((ok, no) => { const s = createServer().once('error', no).listen(at, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)) }) }), port = await free(again || 0).catch(() => free(0)), child = launch(bin, args, { cwd: dir, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', FORCE_COLOR: '0' } }); let out = '', gone = false
     mine.child = child; for (const s of [child.stdout, child.stderr]) s.on('data', d => { out = (out + d).slice(-4000) }); child.on('error', e => { out += e.message; gone = true }); child.on('exit', () => { gone = true; if (dev.get(dir) === mine) dev.delete(dir) })
     for (let i = 0; i < 150 && !gone; i++) { if (await answers(port)) return `http://127.0.0.1:${port}/`; const said = findLocalUrl(out); if (said && i > 6 && await answers(Number(new URL(said).port))) return said; await new Promise(r => setTimeout(r, 100)) }
     stopChild(child); throw new Error('The server did not start. ' + out.split('\n').filter(l => /error|not found|in use/i.test(l)).slice(0, 1).join('').slice(0, 200))

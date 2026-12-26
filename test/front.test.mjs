@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { frontOf, madeAlone, pageAt, resolvePreview, serveFolder, startDev, stopAllDev } from '../server/preview.mjs'
+import { frontOf, madeAlone, pageAt, resolvePreview, restartDev, serveFolder, startDev, stopAllDev } from '../server/preview.mjs'
 import { closeBrowser, takeShot } from '../server/shots.mjs'
 
 const project = (t, files) => { const dir = mkdtempSync(join(tmpdir(), 'easelbot-front-')); t.after(() => rmSync(dir, { recursive: true, force: true })); for (const [f, s] of Object.entries(files)) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), s) } return dir }
@@ -24,7 +24,7 @@ test('links without .html work, folders keep their own files, and a missing page
 
 test('a finished app draws every address from its front page', async t => {
   const dir = project(t, { 'dist/index.html': '<h1>App</h1>' }), url = await serveFolder(join(dir, 'dist'))
-  assert.match((await get(url + 'settings/me')).text, /App/); assert.equal((await get(url + 'lost.js')).status, 404); assert.equal((await get(url + 'data', { accept: '*/*' })).status, 404)
+  assert.match((await get(url + 'settings/me')).text, /App/); const lost = await get(url + 'data.json', { accept: '*/*' }); assert.deepEqual([lost.status, lost.text], [404, '']); assert.equal((await get(url + 'lost.js')).status, 404); assert.equal((await get(url + 'data', { accept: '*/*' })).status, 404)
 })
 
 test('a server that only answers questions is shown with its page in front', async t => {
@@ -42,6 +42,11 @@ test('a server with no page at all is said to have none, and one with a page is 
   assert.equal(await frontOf(none, await startDev(none)), null); const url = await startDev(some); assert.equal(await frontOf(some, url), url)
 })
 
+test('a server that starts again is the new one, at the address it had', async t => {
+  const page = x => server(`r.setHeader('content-type','text/html');r.end('<h1>${x}</h1>')`), dir = project(t, { 'server.js': page('Old') }), url = await startDev(dir); assert.match((await get(url)).text, /Old/)
+  writeFileSync(join(dir, 'server.js'), page('New')); assert.equal(await restartDev(dir), url); assert.match((await get(url)).text, /New/)
+})
+
 test('a page that is not called index is found, parts of other programs are not', async t => {
   const dir = project(t, { 'menu.html': '<h1>Menu</h1>', 'site/index.html': '<h1>Site</h1>', 'templates/mail.html': 'x', 'ext/manifest.json': '{"manifest_version":3}', 'ext/ui/popup.html': 'x' }), b = (...files) => ({ dir, turns: [{ files }] })
   assert.match((await get((await resolvePreview(b('menu.html'))).url)).text, /Menu/); assert.match((await get((await resolvePreview(b('site/index.html'))).url)).text, /Site/)
@@ -53,8 +58,9 @@ test('a page that scrolls inside a part of itself is pictured whole', async t =>
   const dir = project(t, { 'app.html': `<style>*{box-sizing:border-box}body{margin:0;height:100vh;display:flex;overflow:hidden}nav{width:200px;background:#eee}main{flex:1;overflow-y:auto}</style><nav>Menu</nav><main>${rows}</main>`,
     'abs.html': `<style>body{margin:0}#a{position:fixed;inset:0;overflow:auto}</style><div id="a">${rows}</div>`,
     'snap.html': `<style>body{margin:0}main{height:100vh;overflow-y:scroll;scroll-snap-type:y mandatory}section{height:100%}</style><main><section>A</section><section>B</section><section>C</section></main>`,
+    'over.html': `<style>body{margin:0;height:100vh;overflow:hidden}h1{height:60px;margin:0}main{height:100vh;overflow-y:auto}</style><h1>Tall</h1><main>${rows}</main>`,
     'plain.html': `<style>body{margin:0}</style>${rows}`, 'short.html': '<h1>Short</h1>' }), url = await serveFolder(dir)
   const tall = async f => { const s = await takeShot(url + f); return [s.height, s.elements.filter(e => /^Row/.test(e.text) && e.tag === 'p').length] }
-  assert.deepEqual(await tall('app.html'), [2400, 60]); assert.deepEqual(await tall('abs.html'), [2400, 60]); assert.deepEqual(await tall('plain.html'), [2400, 60])
+  assert.deepEqual(await tall('app.html'), [2400, 60]); assert.deepEqual(await tall('abs.html'), [2400, 60]); assert.deepEqual(await tall('over.html'), [2460, 60]); assert.deepEqual(await tall('plain.html'), [2400, 60])
   assert.equal((await tall('snap.html'))[0], 2400); assert.equal((await tall('short.html'))[0], 800)
 })

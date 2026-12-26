@@ -83,16 +83,16 @@ const readElements = () => {
   return out
 }
 
-// Runs inside the page. Many apps scroll a part of the page instead of the page itself. That part, and what is around it, is made as tall as what is in it.
+// Runs inside the page. Many apps scroll a part of the page instead of the page itself. That part, and what is around it, is made as tall as what is in it. A list next to something counts too, a narrow side menu does not.
 const openUp = max => {
-  const big = [...document.body.querySelectorAll('*')].concat(document.body).filter(e => { const r = e.getBoundingClientRect(); return e.scrollHeight > e.clientHeight + 40 && r.width >= innerWidth * .5 && r.height >= innerHeight * .5 && /auto|scroll/.test(getComputedStyle(e).overflowY) && !/^(TEXTAREA|SELECT|PRE)$/.test(e.tagName) }).sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0]; if (!big) return 0
+  const big = [...document.body.querySelectorAll('*')].concat(document.body).filter(e => { const r = e.getBoundingClientRect(); return e.scrollHeight > e.clientHeight + 40 && r.width >= innerWidth * .38 && r.height >= innerHeight * .5 && /auto|scroll/.test(getComputedStyle(e).overflowY) && !/^(TEXTAREA|SELECT|PRE)$/.test(e.tagName) }).sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0]; if (!big) return 0
   const want = big.scrollHeight, more = Math.min(want, max) - big.clientHeight, all = []; for (let e = big; e; e = e.parentElement) all.push([e, e.style.cssText, e.getBoundingClientRect().height])
   big.scrollTop = 0; for (const e of [...big.children].slice(0, 300)) { const h = e.getBoundingClientRect().height; if (h >= big.clientHeight * .9) { all.push([e, e.style.cssText]); e.style.setProperty('height', h + 'px', 'important'); e.style.setProperty('flex-shrink', '0', 'important') } } // slides as tall as the screen stay that tall
   for (const [e, , h] of all) if (h) for (const [k, v] of [['height', h + more + 'px'], ['max-height', 'none'], ['box-sizing', 'border-box'], ['overflow-y', 'visible'], ['scroll-snap-type', 'none'], ...(e === big ? [['flex-shrink', '0']] : [])]) e.style.setProperty(k, v, 'important')
   if (big.scrollHeight > want * 1.15 || big.clientHeight < want * .8 && want <= max) { for (const [e, css] of all) e.style.cssText = css; return 0 } // it grows along with its frame: leave it as it was
   return more
 }
-const stepInside = async () => { const e = [...document.querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 40 && e.clientWidth >= innerWidth * .5 && e.clientHeight >= innerHeight * .5 && /auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a, b) => b.clientHeight - a.clientHeight)[0]; if (!e) return; for (let y = 0; y < Math.min(e.scrollHeight, 12000); y += e.clientHeight * .8) { e.scrollTo({ top: y, behavior: 'instant' }); await new Promise(r => setTimeout(r, 45)) } e.scrollTo({ top: 0, behavior: 'instant' }) }
+const stepInside = async () => { const e = [...document.querySelectorAll('*')].filter(e => e.scrollHeight > e.clientHeight + 40 && e.clientWidth >= innerWidth * .38 && e.clientHeight >= innerHeight * .5 && /auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a, b) => b.clientHeight - a.clientHeight)[0]; if (!e) return; for (let y = 0; y < Math.min(e.scrollHeight, 12000); y += e.clientHeight * .8) { e.scrollTo({ top: y, behavior: 'instant' }); await new Promise(r => setTimeout(r, 45)) } e.scrollTo({ top: 0, behavior: 'instant' }) }
 
 export async function takeShot(url, view = 'desktop') {
   const size = views[view] || views.desktop

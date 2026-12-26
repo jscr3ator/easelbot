@@ -60,8 +60,10 @@ test('a page that scrolls inside a part of itself is pictured whole', async t =>
     'abs.html': `<style>body{margin:0}#a{position:fixed;inset:0;overflow:auto}</style><div id="a">${rows}</div>`,
     'snap.html': `<style>body{margin:0}main{height:100vh;overflow-y:scroll;scroll-snap-type:y mandatory}section{height:100%}</style><main><section>A</section><section>B</section><section>C</section></main>`,
     'over.html': `<style>body{margin:0;height:100vh;overflow:hidden}h1{height:60px;margin:0}main{height:100vh;overflow-y:auto}</style><h1>Tall</h1><main>${rows}</main>`,
+    'half.html': `<style>*{box-sizing:border-box}body{margin:0;height:100vh;display:grid;grid-template-columns:5fr 4fr;overflow:hidden}ul{margin:0;overflow-y:auto}</style><h1>Tea</h1><ul>${rows}</ul>`,
+    'menu.html': `<style>*{box-sizing:border-box}body{margin:0;height:100vh;display:grid;grid-template-columns:300px 1fr;overflow:hidden}ul{margin:0;overflow-y:auto}</style><ul>${rows}</ul><h1>Tea</h1>`,
     'plain.html': `<style>body{margin:0}</style>${rows}`, 'short.html': '<h1>Short</h1>' }), url = await serveFolder(dir)
   const tall = async f => { const s = await takeShot(url + f); return [s.height, s.elements.filter(e => /^Row/.test(e.text) && e.tag === 'p').length] }
-  assert.deepEqual(await tall('app.html'), [2400, 60]); assert.deepEqual(await tall('abs.html'), [2400, 60]); assert.deepEqual(await tall('over.html'), [2460, 60]); assert.deepEqual(await tall('plain.html'), [2400, 60])
+  assert.deepEqual(await tall('app.html'), [2400, 60]); assert.deepEqual(await tall('abs.html'), [2400, 60]); assert.deepEqual(await tall('over.html'), [2460, 60]); assert.deepEqual(await tall('half.html'), [2400, 60]); assert.equal((await tall('menu.html'))[0], 800); assert.deepEqual(await tall('plain.html'), [2400, 60])
   assert.equal((await tall('snap.html'))[0], 2400); assert.equal((await tall('short.html'))[0], 800)
 })

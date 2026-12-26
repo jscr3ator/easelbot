@@ -7,7 +7,7 @@ import { files, pageOf, plain } from '../relay/page.mjs'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const origin = 'https://easelbot.com'
 const groups = {
-  Easelbot: { why: 'Why a canvas?', 'use-cases': 'What to make', compare: 'Compare' },
+  Easelbot: { why: 'Why a canvas?', 'use-cases': 'What to make', compare: 'Compare', updates: 'Updates' },
   'Watch it work': { 'live-tool-calls': 'Live tool calls', mcp: 'MCP connections' },
   'AI programs': { 'claude-code': 'Claude Code', codex: 'Codex', opencode: 'OpenCode' }
 }
@@ -25,12 +25,12 @@ function render(home, name, fragment) {
     { '@type': 'ListItem', position: 2, name: labels[name], item: url }
   ] }]
   const content = body.replace(/<!-- video ([a-z0-9-]+) -->/g, (_, id) => {
-    const { caption, description, duration } = meta.videos[id]
+    const { caption, description, duration, date = '2026-12-24T12:00:00Z' } = meta.videos[id]
     const launch = id === 'launch'
     const poster = launch ? '/home/film.webp' : `/home/v/${id}.webp`
     const src = launch ? '/film/720.mp4' : `/film/${id}.mp4`
     graph.push({ '@type': 'VideoObject', name: caption, description, thumbnailUrl: origin + poster,
-      contentUrl: origin + src, uploadDate: '2026-12-24T12:00:00Z', duration })
+      contentUrl: origin + src, uploadDate: date, duration })
     return `<figure>
 <video ${launch ? '' : 'muted loop '}playsinline preload="none" controls poster="${poster}" src="${src}${launch ? '?2' : ''}" width="${launch ? 1160 : 1280}" height="${launch ? 653 : 720}" aria-label="${escape(caption)}"></video>
 <figcaption><button class="pill" type="button" hidden>Play</button><span>${escape(caption)}<small>${launch ? 'With music.' : 'Real run. Waiting time sped up.'}</small></span></figcaption>
@@ -50,7 +50,7 @@ function render(home, name, fragment) {
 ${Object.entries({ title, description, image: origin + '/home/card.png' }).map(([k, v]) =>
     `<meta property="og:${k}" content="${v}">\n<meta name="twitter:${k}" content="${v}">`).join('\n')}
 ${common}<script type="application/ld+json">${data}</script>
-<script type="module" src="/home/pages.js?2"></script>
+<script type="module" src="/home/pages.js?3"></script>
 </head>
 <body class="article">
 ${header}
@@ -65,6 +65,43 @@ ${content}
 ${home.slice(home.indexOf('<footer')).replace(' It asks GitHub how many stars there are.', '')}`
 }
 
+/** The few marks a change log needs: points, bold, slanted, code and links. */
+function marked(text) {
+  const inline = s => escape(s).replaceAll('&quot;', '"').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<i>$1</i>')
+    .replace(/\[([^\]]+)\]\((https:\/\/[^)\s"]+|\/[^)\s"]*)\)/g, '<a href="$2">$1</a>')
+  return text.trim().split(/\n\n+/).map(part => part.startsWith('- ')
+    ? `<ul>\n${part.split(/\n(?=- )/).map(l => `<li>${inline(l.slice(2))}</li>`).join('\n')}\n</ul>` : `<p>${inline(part)}</p>`).join('\n')
+}
+/** Every version, the newest first: one file each in landing/updates. The first lines say when it came out, what it is about and which video belongs to it. */
+export function versions(front) {
+  const dir = join(front, 'updates')
+  return readdirSync(dir).filter(f => f.endsWith('.md')).map(f => {
+    const [, top, text] = readFileSync(join(dir, f), 'utf8').match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/), phone = f.startsWith('android-'), number = f.slice(phone ? 8 : 0, -3)
+    return { ...Object.fromEntries(top.split('\n').map(l => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 1).trim()])), id: f.slice(0, -3), phone, number, name: (phone ? 'Android ' : '') + number, text }
+  }).sort((a, b) => b.date.localeCompare(a.date))
+}
+function updates(front) {
+  const all = versions(front), now = all.find(v => !v.phone), day = v => `<time datetime="${v.date.slice(0, 10)}">${new Date(v.date).toLocaleDateString('en-US', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' })}</time>`
+  const videos = Object.fromEntries(all.filter(v => v.video).map(v => [v.video, { caption: `What’s new in Easelbot ${v.name}`, description: v.about, duration: `PT${v.seconds}S`, date: v.date.replace(/Z$/, ':00Z') }]))
+  const link = v => `https://github.com/jscr3ator/easelbot/releases/tag/${v.phone ? 'android-' : ''}v${v.number}`
+  return `<!--${JSON.stringify({ title: `What’s new in Easelbot ${now.number}: updates`, description: `${now.about} Read what changed in every version of Easelbot.`, related: ['why', 'use-cases', 'live-tool-calls'], videos })}-->
+<section class="intro wide" id="${now.id}">
+<h1>New in <em>${now.number}</em></h1>
+<p class="lead">${escape(now.about)}</p>
+${now.video ? `<!-- video ${now.video} -->` : ''}
+</section>
+<section class="row changes"><div><h2>What changed</h2><p class="when">${day(now)}</p></div><div>
+${marked(now.text)}
+<p>Easelbot 0.2.0 and newer updates by itself. <a href="${link(now)}">Downloads for ${now.number}</a></p>
+</div></section>
+<section class="row changes"><div><h2>Earlier versions</h2></div><div class="older">
+${all.filter(v => v !== now).map(v => `<details id="${v.id}"><summary><b>${v.name}</b><span>${escape(v.about)}</span>${day(v)}</summary>
+${v.video ? `<!-- video ${v.video} -->\n` : ''}${marked(v.text)}
+<p><a href="${link(v)}">Downloads for ${v.name}</a></p></details>`).join('\n')}
+</div></section>
+`
+}
+
 function landing(front, to) {
   cpSync(join(front, 'home'), join(to, 'home'), { recursive: true })
   for (const file of ['android.json', 'robots.txt']) cpSync(join(front, file), join(to, file))
@@ -73,12 +110,12 @@ function landing(front, to) {
   mkdirSync(join(to, 'pages'), { recursive: true })
   const names = Object.keys(labels)
   for (const name of names) {
-    const fragment = readFileSync(join(front, 'pages', name + '.html'), 'utf8')
+    const fragment = name === 'updates' ? updates(front) : readFileSync(join(front, 'pages', name + '.html'), 'utf8')
     writeFileSync(join(to, 'pages', name + '.html'), render(home, name, fragment))
   }
   writeFileSync(join(to, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${['', ...names].map(n => `<url><loc>${origin}/${n}</loc><lastmod>2026-12-24</lastmod></url>`).join('\n')}
+${['', ...names].map(n => `<url><loc>${origin}/${n}</loc><lastmod>${n === 'updates' ? versions(front)[0].date.slice(0, 10) : '2026-12-24'}</lastmod></url>`).join('\n')}
 </urlset>
 `)
   const film = join(front, 'film')

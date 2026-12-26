@@ -7,10 +7,11 @@ import { dirname, join } from 'node:path'
 import { frontOf, madeAlone, pageAt, resolvePreview, restartDev, serveFolder, startDev, stopAllDev } from '../server/preview.mjs'
 import { closeBrowser, takeShot } from '../server/shots.mjs'
 
-const project = (t, files) => { const dir = mkdtempSync(join(tmpdir(), 'easelbot-front-')); t.after(() => rmSync(dir, { recursive: true, force: true })); for (const [f, s] of Object.entries(files)) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), s) } return dir }
+const made = [], project = (t, files) => { const dir = mkdtempSync(join(tmpdir(), 'easelbot-front-')); made.push(dir); for (const [f, s] of Object.entries(files)) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), s) } return dir }
 const get = (url, headers = {}) => fetch(url, { redirect: 'manual', headers: { accept: 'text/html', ...headers } }).then(async r => ({ status: r.status, text: await r.text(), to: r.headers.get('location') }))
 const server = body => `require('http').createServer((q,r)=>{${body}}).listen(process.env.PORT,'127.0.0.1')`
-test.after(async () => { stopAllDev(); await closeBrowser() })
+// The servers stop first: Windows does not delete a folder that a program still runs in.
+test.after(async () => { stopAllDev(); await closeBrowser(); for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) })
 
 test('links without .html work, folders keep their own files, and a missing page says so kindly', async t => {
   const dir = project(t, { 'index.html': '<h1>Front</h1>', 'about.html': '<h1>About</h1>', 'shop/index.html': '<h1>Shop</h1>', '.env': 'SECRET', 'index.htmlx/a.txt': 'x' }), url = await serveFolder(dir)

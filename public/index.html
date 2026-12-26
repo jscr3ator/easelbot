@@ -39,6 +39,7 @@
     <section id="player" aria-live="polite" hidden></section>
     <div id="typing" aria-live="polite" hidden></div>
     <div id="bring" hidden></div>
+    <div id="queue" aria-label="Messages that wait" hidden></div>
     <form id="composer">
       <div id="hint" role="listbox" aria-label="Things to mention" hidden></div>
       <div id="gave" hidden></div>
@@ -48,7 +49,9 @@
         <div id="opts"></div>
         <span class="grow"></span>
         <button type="button" class="pick" id="whose" aria-haspopup="dialog" hidden></button>
+        <button type="button" class="pick" id="room" aria-haspopup="dialog" hidden></button>
         <button type="button" class="pick" id="who" aria-haspopup="dialog"></button>
+        <button type="button" class="pick" id="later" title="Send it when this is done (Alt+Enter)" hidden>Queue</button>
         <button id="send" aria-label="Send" title="Send"></button>
       </div>
     </form>

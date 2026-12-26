@@ -17,7 +17,7 @@ import { saved } from './saved.mjs'
 import { Speed } from './speed.mjs'
 import { splitTurns } from './tidy.mjs'
 import { bringBack, copy, dropCopy, startHistory, tracked } from './changes.mjs'
-import { devScript, findLocalUrl, pageOf, resolvePreview, startDev, stillPage, needsServer, restartDev, serverFile } from './preview.mjs'
+import { devScript, findLocalUrl, frontOf, noFront, pageOf, resolvePreview, startDev, stillPage, needsServer, restartDev, serverFile } from './preview.mjs'
 import { jobOf, onEaselbot, partsOf } from '../public/plain.js'
 import { needsAsking, systemRules } from './safe.mjs'
 import { delegateRequest, delegates } from './named.mjs'
@@ -161,7 +161,7 @@ export class Boards {
     this.folders = d.folders ?? []
     for (const b of d.boards) {
       b.notes ??= []; b.frames ??= []; b.items ??= []
-      if (b.status !== 'idle') b.status = 'stopped'
+      if (b.status !== 'idle') b.status = 'stopped'; if (b.queue?.length) b.held ??= 'Easelbot was closed, so this waits for you.'
       b.asks = []; b.liveURL = null; if (b.devURL) { b.previewURL = null; delete b.devURL } if (b.goal?.state === 'active') b.goal.state = 'paused' // questions, addresses and servers from last time are gone
       for (const t of b.turns) for (const c of t.trail || []) { if (c.state === 'busy') c.state = 'failed'; if (c.state === 'ok') this.showPicture(b, c) }
       for (const n of b.notes) if (n.status === 'queued' || n.status === 'seen') n.status = 'stopped'
@@ -440,6 +440,20 @@ export class Boards {
     b.turns.push(turn); this.touch(b)
     try { const message = await this.send(b, (command ? body : text) + a.words + extra, a.files, more); if (message) turn.message = message } catch (e) { b.turns = b.turns.filter(t => t !== turn); if (goal) b.goal = null; this.touch(b); throw e }
   }
+  /** Something for after the work it is doing now. It waits its turn, and starts by itself once that is done. */
+  async later(i, text, attached, more = {}) {
+    const b = this.get(i); if (b.status !== 'working' && !b.queue?.length) return this.prompt(i, text, '', attached, more); this.free(b)
+    if ((b.queue ??= []).length >= 20) throw bad('Twenty messages are waiting already. Let it do a few first.')
+    attached = (Array.isArray(attached) ? attached : []).slice(0, 10); const { by, ...rest } = more; b.queue.push({ id: id(), text: str(text || (attached.length ? 'Have a look at this.' : ''), 20000, 'The message'), at: Date.now(), ...(attached.length && { attached }), ...(by && { by }), more: rest }); this.touch(b); if (b.status !== 'working') await this.next(b)
+  }
+  /** Takes the first waiting message, or the one picked. One that could not go out stays, with the reason. */
+  async next(b, pick) {
+    if (this.sending?.has(b.id)) return; if (!pick && b.queue?.[0]?.by && b.queue[0].by.id !== 'owner' && b.trust === 'free') { b.held = 'The AI may do anything here without asking, so a message from someone else waits for you.'; return this.touch(b) }
+    const n = pick ? b.queue?.find(x => x.id === pick) : b.queue?.[0]; if (!n) { if (pick) throw bad('That message is gone already.', 404); return } (this.sending ??= new Set()).add(b.id)
+    try { b.queue = b.queue.filter(x => x !== n); delete b.held; await this.prompt(b.id, n.text, '', n.attached, { ...n.more, by: n.by }) } catch (e) { if (this.boards.has(b.id)) { b.queue.unshift(n); b.held = e.message; this.touch(b) } if (pick) throw e } finally { this.sending.delete(b.id) }
+    if (!pick && b.status !== 'working' && b.queue?.length) await this.next(b) // a command is over at once, and nothing would call the next one
+  }
+  unqueue(i, qid) { const b = this.get(i); b.queue = (b.queue || []).filter(x => x.id !== qid); if (!b.queue.length) { delete b.queue; delete b.held } this.touch(b) }
   /** Gets a canvas ready for one of the crew: its own AI if it has one, otherwise the one the person picked. How it works is only told when that is news. */
   async asAgent(b, a) {
     const want = a.model || b.main || b.model, same = (x, y) => x?.id === y?.id && x?.providerID === y?.providerID; if (want && !same(want, b.model)) { const main = b.main || b.model; await this.patch(b.id, { model: want }); b.main = main }
@@ -462,7 +476,7 @@ export class Boards {
   /** How full its memory of this conversation is, and what it has cost. */
   async measure(b) {
     const [u, s] = await Promise.all([this.oc.call('GET', `/api/experimental/session/${b.sessionID}/context/usage?topItems=1`), this.oc.call('GET', `/api/session/${b.sessionID}`)].map(p => p.catch(() => null))), w = u?.data.window
-    if (!this.boards.has(b.id)) return; if (w?.limit) b.full = Math.min(100, Math.round(w.measured / (w.compactionTrigger || w.limit) * 100)); if (s) b.cost = s.data.cost; this.touch(b)
+    if (!this.boards.has(b.id)) return; if (w?.limit) { b.full = Math.min(100, Math.round(w.measured / (w.compactionTrigger || w.limit) * 100)); b.room = { used: w.measured, limit: w.compactionTrigger || w.limit } } if (s) b.cost = s.data.cost; this.touch(b)
   }
 
   /** The same request to several models at once. Each works in its own folder, so they never get in each other's way. */
@@ -486,7 +500,7 @@ export class Boards {
     const { data: s } = local ? await this.oc.call('POST', '/api/session', { location: { directory: dir }, model: o.model }) : await this.oc.call('POST', `/api/session/${o.sessionID}/fork`, {}, 60000)
     if (!local) await this.oc.call('POST', `/api/session/${s.id}/move`, { directory: dir })
     const seenBefore = new Map(), shots = join(this.home, 'shots'), text = JSON.stringify(o).replace(/"([0-9a-f]{32})"/g, (m, x) => { if (!existsSync(join(shots, x + '.png'))) return m; const y = seenBefore.get(x) || id(16); if (!seenBefore.has(x)) { seenBefore.set(x, y); for (const e of ['.png', '.json']) if (existsSync(join(shots, x + e))) copyFileSync(join(shots, x + e), join(shots, y + e)) } return `"${y}"` }), b = JSON.parse(text)
-    Object.assign(b, { id: id(), sessionID: s.id, dir, title: `${o.title.slice(0, 100)}, another try`, named: true, created: Date.now(), updated: Date.now(), status: 'idle', asks: [], goal: null, group: undefined, pinned: false, liveURL: null, previewURL: null, from: from ? { dir: o.dir, ...from } : undefined, guarded: undefined })
+    Object.assign(b, { id: id(), sessionID: s.id, dir, title: `${o.title.slice(0, 100)}, another try`, named: true, created: Date.now(), updated: Date.now(), status: 'idle', asks: [], queue: undefined, held: undefined, goal: null, group: undefined, pinned: false, liveURL: null, previewURL: null, from: from ? { dir: o.dir, ...from } : undefined, guarded: undefined })
     if (local) Object.assign(b, { recap: true, role: undefined, paced: undefined, agent: undefined, taught: undefined })
     for (const t of b.turns) { delete t.message; t.safe = false; for (const g of t.gave || []) delete g.file } this.boards.set(b.id, b); this.bySession.set(s.id, b.id)
     await this.oc.call('PUT', `/api/experimental/session/${s.id}/instructions/entries/canvas`, { value: guide }).catch(() => {}); this.touch(b); return b
@@ -581,7 +595,7 @@ export class Boards {
   /** Claude and OpenCode keep their own conversations, so changing between them starts a new one that is told what happened so far. */
   async moveTo(b, model) {
     if (b.status === 'working') throw bad('Wait until it is done, then switch.'); await this.settleUndo(b); const { data: s } = await this.oc.call('POST', '/api/session', { location: { directory: b.dir }, model })
-    this.bySession.delete(b.sessionID); Object.assign(b, { sessionID: s.id, role: undefined, taught: undefined, guarded: undefined, agent: undefined, full: undefined, cost: undefined, recap: b.turns.length > 0 }); this.bySession.set(s.id, b.id); for (const t of b.turns) { delete t.message; t.safe = false }
+    this.bySession.delete(b.sessionID); Object.assign(b, { sessionID: s.id, role: undefined, taught: undefined, guarded: undefined, agent: undefined, full: undefined, room: undefined, cost: undefined, recap: b.turns.length > 0 }); this.bySession.set(s.id, b.id); for (const t of b.turns) { delete t.message; t.safe = false }
   }
   async remove(i) {
     const b = this.get(i)
@@ -605,6 +619,8 @@ export class Boards {
   tidy(i) { const b = this.get(i); for (const f of b.frames) { delete f.x; delete f.y } this.touch(b, true) }
   /** Makes sure the project's own server runs, and is the newest version of it. */
   async awake(b, again) { if (b.devURL && serverFile(b.dir) && (b.serverOld || again)) { b.serverOld = false; b.previewURL = await restartDev(b.dir); this.touch(b) } else if (!b.previewURL && (needsServer(b.dir) || (serverFile(b.dir) && !(await resolvePreview(b)).url))) { b.serverOld = false; await this.startDev(b.id) } }
+  /** Some servers have nothing at their front address. Then the address of the real page is used from now on. */
+  async front(b) { if (!b.devURL || !b.previewURL) return true; const was = b.previewURL, u = await frontOf(b.dir, was); if (u && u !== was && b.previewURL === was) { b.previewURL = u; this.touch(b) } return !!u }
   async startDev(i) { const b = this.get(i); b.previewURL = await startDev(b.dir); b.devURL = true; this.touch(b); await this.capture(b) }
   async answer(i, ask, body) {
     const b = this.get(i), a = b.asks.find(x => x.id === ask); if (!a) throw bad('That question was already answered.', 404)
@@ -632,11 +648,12 @@ export class Boards {
       if (p.needsDev || (!b.previewURL && (needsServer(b.dir) || (serverFile(b.dir) && !p.url)))) return { needs: true }; if (!p.url) return { none: true }
     }
     if (isExtension(b)) { let w = this.exts?.get(b.id); if (!w || w.closed || b.extOld || again) { w = await this.extension(b); if (w.info.action) await w.run(() => w.press()) } return { ext: true } }
-    await this.awake(b, again)
+    await this.awake(b, again); if (await this.front?.(b) === false) throw bad(noFront)
     let p = await resolvePreview(b); if (p.needsDev) { await this.startDev(i); p = await resolvePreview(b) } if (!p.url) throw bad('There is no page to use yet.')
     const u = new URL(p.url), here = u.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(u.hostname); if (here && this.reserved().includes(Number(u.port || 80))) throw bad('That address belongs to Easelbot itself.'); if (here && !b.previewURL && !b.devURL && u.pathname === '/') { const page = madePage(b); if (page) u.pathname = '/' + page.split('/').map(encodeURIComponent).join('/') } return { url: u.href, here }
   }
   async shoot(b) {
+    await this.front(b)
     const p = await resolvePreview(b), ext = !b.previewURL && findExtension(b.dir); if (ext && (!p.url || ext === b.dir)) return this.shootExtension(b); if (!p.url) return b.app && this.reopen(b)
     const view = b.view; let s; try { s = await takeShot(p.url, view) } catch (e) { // code or data is not a picture of the work: try the front of the site, and otherwise keep what is there
       if (!e.noPage) throw e; const front = new URL('/', p.url).href; if (front === p.url) return; s = await takeShot(front, view).catch(e => { if (!e.noPage) throw e }); if (!s) return; p.url = front; if (b.previewURL) b.previewURL = front
@@ -687,6 +704,7 @@ export class Boards {
     b.status = how === 'done' ? 'idle' : how; b.error = error || null; b.updated = Date.now(); b.took = run ? Date.now() - run.started : null; if (run && b.turns.at(-1)) b.turns.at(-1).took = Date.now() - run.started
     for (const c of b.turns.at(-1)?.trail || []) if (c.state === 'busy') c.state = how === 'done' ? 'ok' : 'failed'
     this.live.delete(b.id); this.touch(b); this.measure(b); if (b.goal?.state !== 'active') this.team?.over(b, how).catch(e => console.error('team:', e.message)); if (b.app && how === 'done' && (b.changedAt || 0) > (b.seenAt || 0)) this.capture(b)
+    if (b.queue?.length) { if (how === 'done' && b.goal?.state !== 'active') await this.next(b); else if (how !== 'done') { b.held = how === 'failed' ? 'It ran into a problem, so this waits for you.' : 'You stopped it, so this waits for you.'; this.touch(b) } }
   }
   /** OpenCode closed by itself and is back. What was running is over, and it has to be told about the tools again. */
   restarted() { this.hooked.clear(); this.setup?.put.clear(); for (const b of this.boards.values()) { if (this.programs?.of(b.model?.providerID)) continue; b.asks = []; if (b.guarded) b.guarded = undefined; if (b.status === 'working') this.finish(b, 'failed', 'OpenCode closed by itself and was started again. Nothing you made is lost.') } }
@@ -742,6 +760,7 @@ export class Boards {
       case 'session.reasoning.delta': case 'session.text.delta': return this.think(b, d.delta || '', false, e.type === 'session.text.delta')
       case 'session.text.ended': if (turn && d.text?.trim()) { this.planned(b, turn, d.text); const open = (turn.added || []).filter(a => a.message && !('answer' in a)), told = open.length ? answersIn(d.text) : []; if (told.length) { open.forEach((a, i) => { a.answer = told.length === open.length ? told[i] : i === open.length - 1 ? told.join(' ') : '' }); d.text = withoutAnswers(d.text) } else for (const a of open) if (a.seen && (a.texts = (a.texts || 0) + 1) > 2) a.answer = '' /* it read it and went on without a word */;  const named = stagesIn(d.text), text = withoutStages(d.text), l = this.live.get(b.id), said = text && plainWords(text); if (text) turn.reply = text.slice(0, 6000); if (l) { if (said) l.said = said; this.stage(b, named.at(-1) || headline(text), said, named.length > 0) } this.touch(b) } return
       case 'session.step.ended':
+        if (Date.now() - (this.measured?.get(b.id) || 0) > 4000) { (this.measured ??= new Map()).set(b.id, Date.now()); this.measure(b) }
         // A folder without a history can't say what changed, so what it was seen writing counts.
         if (!d.files?.length && turn?.safe === false) d.files = [...new Set((turn.trail || []).filter(c => c.kind === 'file' && ['write', 'edit'].includes(c.op) && !turn.files.includes(c.path)).map(c => c.path))].filter(f => existsSync(resolve(b.dir, f)))
         if (d.files?.some(f => program.test(f))) b.changedAt = Date.now()

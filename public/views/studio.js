@@ -285,12 +285,24 @@ export default {
       } else if (again ? session.redo : session.undo) action(again ? 'redo' : 'undo')
     }
     function release() { api('close').catch(() => {}) }
+    /** The page comes from a program that is not running yet. It only starts when you say so. */
+    function start() {
+      const go = el('button', { class: 'st-action', async onclick() {
+        go.disabled = true
+        go.textContent = 'Starting…'
+        try {
+          await x.api('POST', '/boards/' + encodeURIComponent(id) + '/live', {})
+          if (!gone) { root.replaceChildren(); open() }
+        } catch (e) { if (!gone) root.replaceChildren(el('div', { class: 'st-empty' }, el('p', {}, e.message), el('button', { class: 'st-action', onclick: () => x.go(id, 'canvas') }, 'Back to canvas'))) }
+      } }, 'Start it')
+      root.replaceChildren(el('div', { class: 'st-empty' }, el('p', {}, 'This project has to run before you can design it.'), go))
+    }
     async function open() {
       root.append(el('p', {}, 'Opening the page…'))
       try {
         session = await api('open')
         if (gone) return release()
-        if (!session?.url) throw Error()
+        if (!session?.url) { if (session?.needs) return start(); throw Error() }
         const parsed = new URL(session.url)
         if (parsed.protocol !== 'http:' || parsed.hostname !== '127.0.0.1' || parsed.origin === location.origin || !session.token) throw Error()
         origin = parsed.origin

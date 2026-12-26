@@ -1,6 +1,6 @@
 {
   "name": "easelbot",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "private": true,
   "license": "MIT",
   "description": "A visual canvas for OpenCode, Claude Code, Codex and other AI agents. Watch them work, and circle what should change.",

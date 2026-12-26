@@ -1,10 +1,10 @@
 // Finds something to look at for a project: a running dev server, or its plain HTML files.
 import { createHash } from 'node:crypto'
-import { createServer } from 'node:http'
+import { createServer, request } from 'node:http'
 import { launch, stopTree as stopChild } from './start.mjs'
 import { connect } from 'node:net'
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync, createReadStream } from 'node:fs'
-import { join, extname, sep } from 'node:path'
+import { join, extname, sep, dirname, basename, isAbsolute } from 'node:path'
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.avif': 'image/avif', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.wasm': 'application/wasm', '.txt': 'text/plain', '.md': 'text/plain' }
 
@@ -19,24 +19,60 @@ export function safeFile(root, urlPath) {
   } catch { return null }
 }
 
+/** What an address inside a folder of pages leads to: { file }, { to } when it moved, or nothing. Links are often written without .html, and a finished app draws every address from its front page. */
+export function pageAt(root, path, app = true) {
+  const f = safeFile(root, path), folder = f && basename(f) === 'index.html' && !/(\/|index\.html)$/i.test(path)
+  if (f) return folder ? { to: path.replace(/^\/+/, '/') + '/' } : { file: f } // without the slash its own pictures and styles would be looked for one folder too high
+  if (extname(path)) return {}
+  const named = safeFile(root, path.replace(/\/+$/, '') + '.html'); if (named && !path.endsWith('/')) return { file: named }
+  return app && /^(dist|build|out)$/.test(basename(root)) && !path.split('/').some(s => s.startsWith('.')) ? { file: safeFile(root, '/index.html') } : {}
+}
+/** Shown instead of a bare “Not found” when a link leads to a page nobody made yet. */
+const missing = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Not made yet</title><style>body{margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;font:17px/1.5 system-ui,sans-serif;color:#3b3d42;background:#f6f6f4;padding:24px}h1{font-size:24px;margin:0 0 6px;color:#17181a}a{color:inherit}</style><h1>This page is not made yet</h1><p>Ask for it and it shows up here. <a href="/">Back to the front page</a></p></html>'
+
 const localHost = h => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(h || '')
 const servers = new Map() // folder -> url. Every project gets its own port, so projects can't read each other or the canvas.
 
-export function serveFolder(root) { if (!servers.has(root)) servers.set(root, open(root).catch(e => { servers.delete(root); throw e })); return servers.get(root) }
-async function open(root) {
+export function serveFolder(root, behind) { const k = behind ? root + '\0' + behind : root; if (!servers.has(k)) servers.set(k, open(root, behind).catch(e => { servers.delete(k); throw e })); return servers.get(k) }
+/** `behind` is the project's own server: it gets whatever is not a file here. */
+async function open(root, behind) {
   const s = createServer((q, r) => {
     let path; try { path = new URL(q.url, 'http://x').pathname } catch { return r.writeHead(400).end() }
-    const f = localHost(q.headers.host) && ['GET', 'HEAD'].includes(q.method) && safeFile(root, path)
-    if (f === null && q.url === '/favicon.ico') return r.writeHead(204).end()
-    if (!f) return r.writeHead(404, { 'content-type': 'text/plain' }).end('Not found')
+    if (!localHost(q.headers.host)) return r.writeHead(404, { 'content-type': 'text/plain' }).end('Not found')
+    const read = ['GET', 'HEAD'].includes(q.method), { file: f, to } = read ? pageAt(root, path, !behind && /text\/html/.test(q.headers.accept || '')) : {}
+    if (to) return r.writeHead(302, { location: to + (q.url.match(/\?.*/)?.[0] || ''), 'cache-control': 'no-store' }).end()
+    if (!f && behind && !path.split('/').some(s => s.startsWith('.'))) return pass(q, r, behind)
+    if (!f && q.url === '/favicon.ico') return r.writeHead(204).end()
+    if (!f) return read && /text\/html/.test(q.headers.accept || '') ? r.writeHead(404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(missing) : r.writeHead(404, { 'content-type': 'text/plain' }).end('Not found')
     const t = types[extname(f).toLowerCase()] || 'application/octet-stream'
     r.writeHead(200, { 'content-type': /text|json|javascript|svg/.test(t) ? t + '; charset=utf-8' : t, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
     q.method === 'HEAD' ? r.end() : createReadStream(f).on('error', () => r.destroy()).pipe(r)
   })
+  if (behind) s.on('upgrade', (q, a, head) => {
+    const own = 'http://' + q.headers.host; if (!localHost(q.headers.host) || (q.headers.origin && q.headers.origin !== own)) return a.destroy()
+    const to = new URL(behind), b = connect(Number(to.port), to.hostname, () => { const h = { ...q.headers, host: to.host, ...(q.headers.origin && { origin: to.origin }) }; b.write(`${q.method} ${q.url} HTTP/1.1\r\n${Object.entries(h).map(([k, v]) => `${k}: ${v}\r\n`).join('')}\r\n`); b.write(head); a.pipe(b).pipe(a) })
+    a.on('error', () => b.destroy()).on('close', () => b.destroy()); b.on('error', () => a.destroy()).on('close', () => a.destroy())
+  })
   // The same folder gets the same address every time, so what a page saved is still there tomorrow.
   const at = port => new Promise((ok, no) => { s.once('error', no).listen(port, '127.0.0.1', () => { s.off('error', no); ok() }) }), home = 20000 + createHash('sha256').update(root).digest().readUInt32BE() % 12000
-  await at(process.env.PORT === '0' ? 0 : home).catch(() => at(0))
+  await at(process.env.PORT === '0' || behind ? 0 : home).catch(() => at(0))
   s.unref(); return `http://127.0.0.1:${s.address().port}/`
+}
+
+/** Hands a request to the project's own server. Another website can't use this to reach it: only requests from this page's own address go through. */
+function pass(q, r, behind) {
+  const to = new URL(behind), own = 'http://' + q.headers.host, from = q.headers.origin; if (from && from !== own) return r.writeHead(403).end()
+  const up = request(to, { method: q.method, path: q.url, headers: { ...q.headers, host: to.host, ...(from && { origin: to.origin }) }, agent: false }, a => { r.writeHead(a.statusCode, a.headers); a.on('error', () => r.destroy()).pipe(r) })
+  up.on('error', () => r.headersSent ? r.destroy() : r.writeHead(502, { 'content-type': 'text/plain' }).end('The server of this project does not answer.')); r.on('close', () => up.destroy()); q.pipe(up)
+}
+const answersWith = url => fetch(url, { headers: { accept: 'text/html' }, redirect: 'manual', signal: AbortSignal.timeout(20000) }).then(async r => { await r.body?.cancel(); return { ok: r.status < 400, gone: r.status === 404 || r.status === 405, page: /html/.test(r.headers.get('content-type') || '') } }, () => null)
+/** Where the page of a running project really is. Some servers only answer questions and have nothing at their front address: then its page file is shown, with that server behind it. Null when there is no page anywhere. */
+export const noFront = 'This project runs, but it has no page to show yet. Ask for one and it shows up here.'
+export async function frontOf(dir, url) {
+  const u = new URL(url); if (u.pathname !== '/' || u.protocol !== 'http:') return url
+  const a = await answersWith(url); if (!a || !a.gone && (a.page || !a.ok)) return url // slow or broken is not the same as missing: the page itself says more
+  for (const d of pages) if (existsSync(join(dir, d, 'index.html'))) { const f = '/' + (d && d + '/') + 'index.html'; for (const p of ['/index.html', f]) { const x = await answersWith(new URL(p, url)); if (x?.ok && x.page) return new URL(p, url).href } return serveFolder(join(dir, d), u.origin) }
+  return a.ok ? url : null
 }
 
 export function devScript(dir) {
@@ -96,5 +132,11 @@ export async function resolvePreview(board) {
   if (board.previewURL) return { url: board.previewURL }
   if (devScript(board.dir) && !stillPage(board.dir)) return { needsDev: true }
   for (const d of ['', 'dist', 'build', 'public', 'out']) if (existsSync(join(board.dir, d, 'index.html'))) return { url: await serveFolder(join(board.dir, d)) }
+  const made = madeAlone(board); if (made) { const front = /^index\.html?$/i.test(basename(made)); return { url: front ? await serveFolder(join(board.dir, dirname(made))) : new URL(made.split('/').map(encodeURIComponent).join('/'), await serveFolder(board.dir)).href } }
   return {}
+}
+/** The page it made last, for a project without a front page. Parts of another program (templates, extensions) are not pages by themselves. */
+export function madeAlone(b) {
+  if (serverFile(b.dir) || devScript(b.dir)) return null; const extension = f => { for (let d = dirname(f); ; d = dirname(d)) { if (/"manifest_version"/.test(read(join(b.dir, d, 'manifest.json')))) return true; if (d === '.' || d === dirname(d)) return false } }
+  return (b.turns || []).filter(t => !t.undone).flatMap(t => t.files || []).findLast(f => /\.html?$/i.test(f) && !isAbsolute(f) && !/(^|\/)(\.|node_modules\/|templates?\/|views\/|partials\/|includes\/|tests?\/)/i.test(f) && safeFile(b.dir, f.split('/').map(encodeURIComponent).join('/')) && !extension(f)) || null
 }

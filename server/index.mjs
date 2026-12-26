@@ -255,7 +255,9 @@ const handle = net => async (q, r) => {
       } else if (removing.has(i)) return json(r, { error: 'This canvas was removed.' }, 409)
       else if (m === 'PATCH' && !what) await boards.patch(i, b)
       else if (m === 'DELETE' && !what) await boards.remove(i)
-      else if (m === 'POST' && what === 'prompt') await boards.prompt(i, b.text, '', b.attached, { goal: !!b.goal, skills: b.skills, agent: b.agent, by, team: b.team === true, who: b.who, look: b.look, about: b.about })
+      else if (m === 'POST' && what === 'prompt') { const more = { goal: !!b.goal, skills: b.skills, agent: b.agent, by, team: b.team === true, who: b.who, look: b.look, about: b.about }; if (b.later === true) await boards.later(i, b.text, b.attached, more); else await boards.prompt(i, b.text, '', b.attached, more) }
+      else if (m === 'POST' && what === 'queue' && sub) await boards.next(boards.get(i), sub)
+      else if (m === 'DELETE' && what === 'queue' && sub) boards.unqueue(i, sub)
       else if (m === 'POST' && what === 'team') { const x = boards.get(i); if (sub) await team.act(x, sub, b.what); else { const model = b.model?.id && b.model?.providerID ? { id: String(b.model.id), providerID: String(b.model.providerID) } : undefined; await team.add(x, [{ name: shortName(String(b.text || '')), task: b.text, model, agent: crew.choose(b.who, String(b.text || ''))?.agent }], { attached: b.attached, by }) } }
       else if (m === 'POST' && what === 'notes') await boards.note(i, b, by)
       else if (m === 'POST' && what === 'stop') await boards.stop(i)

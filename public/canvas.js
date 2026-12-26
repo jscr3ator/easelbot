@@ -164,7 +164,7 @@ export function makeCanvas({ stage, world, onOpen, onNote, onMove, onDev, onZoom
   }
 
   const foldKey = () => 'fold:' + board.id, saveFolds = () => { try { localStorage[foldKey()] = JSON.stringify(folds) } catch {} }, open = (k, normal) => k in folds ? folds[k] : normal
-  const toggle = (k, now) => { folds[k] = !now; pin = k.startsWith('board:') ? k : k.startsWith('turn:') ? 'head:' + k.slice(5) : k.startsWith('long:') ? k.slice(5) : 'col:' + k.split(':')[1]; saveFolds(); follow = false; render(board) }
+  const toggle = (k, now) => { folds[k] = !now; if (k.startsWith('long:')) folds['long:*'] = !now; /* the next pictures are shown the same way */ pin = k.startsWith('board:') ? k : k.startsWith('turn:') ? 'head:' + k.slice(5) : k.startsWith('long:') ? k.slice(5) : 'col:' + k.split(':')[1]; saveFolds(); follow = false; render(board) }
   const put = (key, k, make) => { const old = nodes.get(key); if (old && old.k === k) return old.n; const n = make(old?.n); if (old && old.n !== n) old.n.remove(); if (!old) { n.classList.add('arrive'); n.addEventListener('animationend', e => e.target === n && n.classList.remove('arrive')) } nodes.set(key, { k, n }); if (old?.n !== n) { if (old) grew.unobserve(old.n); grew.observe(n) } if (n.parentNode !== world) world.append(n); n.classList.remove('leave'); return n }
   const looks = d => ({ toggle: () => toggle(d.key, d.open), look: i => onLook(d.pics, i, d.title), together: () => onLook([{ shot: d.together, name: 'All of them side by side' }, ...d.pics], 0, d.title) })
 

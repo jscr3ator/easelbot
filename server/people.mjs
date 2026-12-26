@@ -44,7 +44,7 @@ export class People {
   enter(t) { const h = hash(t), x = this.tickets.get(h); if (!x) return null; this.tickets.delete(h); if (x.until < Date.now()) return null; const p = this.list.find(p => p.id === x.id); if (!p) return null; const key = randomBytes(24).toString('hex'); p.hash = hash(key); this.save(); return key }
   who(auth) { const h = Buffer.from(hash(String(auth || '').replace(/^Bearer /, '')), 'hex'); return this.list.find(p => matches(p, h)) || null }
   /** Only the parts of a request a guest may send along. */
-  static trim(what, b, role) { return what === 'prompt' ? { text: b.text, attached: b.attached } : what === 'items' && role === 'comment' ? { x: b.x, y: b.y, turn: b.turn, talk: b.talk, say: b.say, done: b.done } : b }
+  static trim(what, b, role) { return what === 'prompt' ? { text: b.text, attached: b.attached, ...(b.later === true && { later: true }) } : what === 'items' && role === 'comment' ? { x: b.x, y: b.y, turn: b.turn, talk: b.talk, say: b.say, done: b.done } : b }
 }
 export const sees = (p, board) => !p || !p.boards || p.boards.includes(board)
 const no = 'Only the person whose Easelbot this is can do that.'

@@ -24,6 +24,7 @@ createInterface({ input: process.stdin }).on('line', async line => {
   ok({ turn: { id: turn } }); news('turn/started', { turn: { id: turn } })
   const text = p.input[0].text, item = item => news('item/completed', { item: { id: String(++id), ...item } })
   if (text.startsWith('Slow tea')) { writing = setInterval(() => news('item/agentMessage/delta', { delta: 'Tea ' }), 80); if (text.includes('then think')) setTimeout(() => clearInterval(writing), 1500); return }
+  if (text.startsWith('Brew')) { news('thread/tokenUsage/updated', { tokenUsage: { modelContextWindow: 20000, last: { totalTokens: 9000 } } }); setTimeout(() => { item({ type: 'agentMessage', text: 'Brewed.' }); finish('completed') }, 3500); return }
   if (text.startsWith('Pause here')) {
     news('turn/plan/updated', { plan: [{ step: 'Read', status: 'completed' }, { step: 'Check', status: 'inProgress' }] })
     item({ type: 'commandExecution', command: 'echo Ready', aggregatedOutput: 'Ready' })

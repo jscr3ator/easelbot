@@ -165,7 +165,7 @@ export class Claude {
     if (m.parent_tool_use_id) return // what a helper does by itself stays inside its own step
     if (m.type === 'assistant') {
       for (const c of m.message.content || []) if (c.type === 'tool_use' && c.name === 'TodoWrite') say('easelbot.plan', { items: (c.input?.todos || []).map(t => ({ text: t.content, state: t.status })) })
-      const u = m.message.usage; if (u) r.used = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0)
+      const u = m.message.usage; if (m.message.model) r.ai = m.message.model; if (u) r.used = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0); if (u && s.full?.limit) s.full = { used: r.used, limit: s.full.limit }
       for (const c of m.message.content || []) { if (c.type === 'text') say('session.text.ended', { text: c.text }); if (c.type === 'tool_use') { r.names.set(c.id, c.name); say('session.tool.input.started', { id: c.id, name: toolName(c.name) }); say('session.tool.called', { id: c.id, input: c.input }) } } return
     }
     if (m.type === 'user' && Array.isArray(m.message?.content)) {
@@ -173,7 +173,7 @@ export class Claude {
       if (done.length) this.step(r, done.map(c => r.names.get(c.tool_use_id))); return
     }
     if (m.type === 'result') {
-      const w = Object.values(m.modelUsage || {}).map(x => x.contextWindow || 0); if (r.used && Math.max(...w, 0)) s.full = { used: r.used, limit: Math.max(...w) }; if (!this.saveResult(r)) return
+      const all = Object.entries(m.modelUsage || {}), main = all.filter(([k]) => r.ai && k.startsWith(r.ai)), w = (main.length ? main : all).map(([, x]) => x.contextWindow || 0); /* a small helper model may have more room than the one that answers */ if (r.used && Math.max(...w, 0)) s.full = { used: r.used, limit: Math.max(...w) }; if (!this.saveResult(r)) return
       if (r.sent.size && !m.is_error && !r.stopped) return // something said in the meantime is up next
       const last = async () => { await r.steps?.catch(() => {}); if (r.stopped) return this.over(r, 'interrupted'); if (m.is_error) return this.over(r, 'failed', trouble(m.result || (m.errors || []).join(' ') || r.err)); if (/^\/goal/.test(s.goal || '')) say('rpc.opencode.goal.changed', { goal: { status: 'complete' } }); this.over(r, 'succeeded') }; last()
     }

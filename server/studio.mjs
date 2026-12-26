@@ -8,7 +8,7 @@ import { join, relative, posix } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { tracked } from './changes.mjs'
 import { near } from './files.mjs'
-import { resolvePreview, safeFile } from './preview.mjs'
+import { devScript, madeAlone, noFront, pageAt, resolvePreview, serverFile } from './preview.mjs'
 
 const bad = (message, status = 409) => Object.assign(new Error(message), { status })
 const key = () => randomBytes(24).toString('hex')
@@ -483,13 +483,17 @@ async function answer(up, r, method) {
 
 // The shared folder server resolves its own root. Do not let a linked subfolder
 // turn a different project into that root, or an alias expose a hidden file.
-function previewFolder(root, opening = false) {
+function previewFolder(root, opening = false, made = null) {
   for (const path of ['package.json', 'index.html', 'dist/index.html', 'build/index.html', 'public/index.html', 'out/index.html']) {
     const full = join(root, path)
     if (!existsSync(full)) continue
     if (opening && realpathSync(full) !== full) throw bad('Choose a page inside this project.')
     if (path !== 'package.json') return join(full, '..')
   }
+  if (!made) return
+  const full = join(root, made)
+  if (opening && realpathSync(full) !== full) throw bad('Choose a page inside this project.')
+  return /^index\.html?$/i.test(posix.basename(made)) ? join(full, '..') : root
 }
 
 async function proxy(target, frame, folder, home) {
@@ -511,8 +515,9 @@ async function proxy(target, frame, folder, home) {
       } catch { return fail(404) }
     }
     if (folder) {
-      const full = safeFile(folder, path)
-      if (!full || relative(folder, full).split(/[\\/]/).some(x => x.startsWith('.') || x === 'node_modules')) return fail(404)
+      const page = /text\/html/.test(q.headers.accept || ''), { file: full, to } = pageAt(folder, path, page)
+      if (!full && !to && !page) return fail(404)
+      if (full && relative(folder, full).split(/[\\/]/).some(x => x.startsWith('.') || x === 'node_modules')) return fail(404)
     }
     const headers = { ...q.headers, host: target.host }
     if (headers['accept-encoding']) headers['accept-encoding'] = headers['accept-encoding'].split(',').filter(x => !/zstd/i.test(x)).join(',')
@@ -578,10 +583,11 @@ export class Studio {
     const busy = () => b.status === 'working' || this.boards.live?.has(id)
     if (action === 'open') {
       clearTimeout(session.timer)
-      const folder = !b.previewURL && previewFolder(root, true)
+      if (await this.boards.front?.(b) === false) throw bad(noFront)
+      const folder = !b.previewURL && previewFolder(root, true, madeAlone(b))
       const { url } = await resolvePreview(b)
       if (this.sessions.get(id) !== session) throw bad('This page has closed.')
-      const project = projectAt(root, folder)
+      const project = projectAt(root, folder), needs = !url && !!(devScript(b.dir) || serverFile(b.dir))
       let address = null
       if (!url) this.stop(session)
       else {
@@ -596,12 +602,12 @@ export class Studio {
         address = (await session.proxy).url
       }
       const files = list(project), canWrite = !busy() && files.some(f => f.kind !== 'image')
-      return { url: address, token: key(), files, tokens: tokens(project).map(({ p, ...t }) => t), ...counts(), canWrite }
+      return { url: address, needs, token: key(), files, tokens: tokens(project).map(({ p, ...t }) => t), ...counts(), canWrite }
     }
     if (!['save', 'undo', 'redo'].includes(action)) throw bad('Choose a change first.', 400)
     if (busy()) throw bad('Wait until the agent is done, then save.')
     this.boards.free?.(b)
-    const project = projectAt(root, b.previewURL ? null : previewFolder(root))
+    const project = projectAt(root, b.previewURL ? null : previewFolder(root, false, madeAlone(b)))
     const save = action === 'save', reverse = action === 'undo'
     if (save && !Array.isArray(input.changes)) throw bad('Choose a change first.', 400)
     const { saved, ask, batch } = save ? plan(project, input.changes) : { batch: session[action].at(-1) }

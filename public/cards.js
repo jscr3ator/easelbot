@@ -1,4 +1,5 @@
 // Everything the agent does, as something you can look at: files, commands, searches, and its browser with a live cursor.
+import { pointer } from './cursors.js'
 import { Mine, apply, caret, diff } from './text.js'
 import hljs from '/hl.js'
 import { el, icon, rich } from './kit.js'
@@ -167,17 +168,16 @@ export function itemNode(it, { typing, drop, use }) {
 
 /** The live browser window. One element that lives as long as the canvas is open, so the video never restarts. */
 export function makeBrowser() {
-  const cv = el('canvas', { width: 1280, height: 800 }), g = cv.getContext('2d'), addr = el('span', {}, 'New page'), cur = el('div', { class: 'cursor' }), box = el('div', { class: 'aim' })
-  cur.innerHTML = '<svg viewBox="0 0 28 32" width="28" height="32" aria-hidden="true"><path d="M3 2v22l6-5.500 4 9.500 4.500-2-4-9.200 8.500-.6Z" fill="#fff" stroke="#17181a" stroke-width="2" stroke-linejoin="round"/></svg><i>OpenCode</i>'
+  const cv = el('canvas', { width: 1280, height: 800 }), g = cv.getContext('2d'), addr = el('span', {}, 'New page'), ptr = pointer('%'), cur = ptr.node, box = el('div', { class: 'aim' }); cur.classList.add('cursor')
   const node = el('section', { class: 'browser', 'aria-label': 'The agent’s browser, live' }, el('header', {}, icon('globe'), addr, el('small', {}, 'Live')), el('div', { class: 'screen' }, cv, box, cur)); let n = 0, shown = false, aim
-  const put = (x, y) => { cur.style.left = x / 12.8 + '%'; cur.style.top = y / 8 + '%' }; put(640, 400)
+  const put = (x, y) => ptr.to(x / 12.8, y / 8); put(640, 400)
   const draw = async data => { const mine = ++n, raw = atob(data), a = Uint8Array.from(raw, c => c.charCodeAt(0)), b = await createImageBitmap(new Blob([a], { type: 'image/jpeg' })).catch(() => null); if (b && mine >= n - 2) { const k = Math.min(1280 / b.width, 800 / b.height), w = b.width * k > 1200 ? 1280 : b.width * k; g.clearRect(0, 0, 1280, 800); node.classList.toggle('slim', w < 1280); g.drawImage(b, (1280 - w) / 2, 0, w, 800); shown = true } b?.close() }
   const goto = (u, loading) => { addr.textContent = String(u || 'New page').replace(/^https?:\/\/(www\.)?/, '').replace(/^(localhost|127\.0\.0\.1)(:\d+)?\/?/, 'Your app  /').replace(/ {2}\/$/, '').slice(0, 90); node.classList.toggle('loading', !!loading) }
-  return { node, name: who => { const i = cur.querySelector('i'); if (i.textContent !== who) i.textContent = who }, get shown() { return shown }, reset() { g.clearRect(0, 0, 1280, 800); shown = false; goto('') },
+  return { node, name: who => ptr.name(who), get shown() { return shown }, reset() { g.clearRect(0, 0, 1280, 800); shown = false; goto('') },
     on(e) {
       if (e.type === 'cast') draw(e.data); else if (e.type === 'where') goto(e.url, e.loading); else if (e.type === 'now') { draw(e.cast); goto(e.url); put(e.x, e.y) }
-      else if (e.type === 'cursor') { put(e.x, e.y); cur.dataset.do = e.do
+      else if (e.type === 'cursor') { put(e.x, e.y); ptr.act(e.do)
         if (e.box) { Object.assign(box.style, { left: e.box.x / 12.8 + '%', top: e.box.y / 8 + '%', width: e.box.width / 12.8 + '%', height: e.box.height / 8 + '%' }); box.classList.add('on'); clearTimeout(aim); aim = setTimeout(() => box.classList.remove('on'), 1500) }
-        if (e.do === 'click') { const r = el('div', { class: 'ripple', style: { left: cur.style.left, top: cur.style.top } }); node.querySelector('.screen').append(r); setTimeout(() => r.remove(), 700) } }
+        if (e.do === 'click') { const r = el('div', { class: 'ripple', style: { left: e.x / 12.8 + '%', top: e.y / 8 + '%' } }); node.querySelector('.screen').append(r); setTimeout(() => r.remove(), 700) } }
     } }
 }

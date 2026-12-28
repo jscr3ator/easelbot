@@ -15,10 +15,10 @@ const seed = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul
 export const lookOf = a => Number.isInteger(a?.look) ? a.look % most : ({ designer: 0, builder: 3 * 6 + 3 + 54, researcher: 1 * 6 + 1 + 108, checker: 2 * 6 + 4 })[a?.id] ?? seed(a?.id || a?.name) % most
 export const parts = n => ({ shape: n % 6, tone: Math.floor(n / 6) % tones.length, eyes: Math.floor(n / 54) % eyes.length }), number = p => p.shape + p.tone * 6 + p.eyes * 54
 const NS = 'http://www.w3.org/2000/svg', s = (t, a, ...k) => { const e = document.createElementNS(NS, t); for (const [n, v] of Object.entries(a)) e.setAttribute(n, v); e.append(...k); return e }
-/** `state` is '', 'busy' (looks around), 'ask' or 'done'. */
-export function face(a, size = 28, state = '') {
+/** `state` is '', 'busy' (looks around), 'ask' or 'done'. `tone` is another colour than its own, for when two would look the same. */
+export function face(a, size = 28, state = '', tone) {
   const p = parts(lookOf(a)), [x1, x2, w, h] = eyes[p.eyes], eye = x => s('ellipse', { cx: x, cy: 19, rx: w, ry: h, fill: '#17181a' })
-  return s('svg', { class: 'af ' + state, viewBox: '0 0 40 40', width: size, height: size, 'aria-hidden': 'true' }, s('path', { d: shapes[p.shape], fill: tones[p.tone] }), s('g', { class: 'eyes' }, eye(x1), eye(x2)))
+  return s('svg', { class: 'af ' + state, viewBox: '0 0 40 40', width: size, height: size, 'aria-hidden': 'true' }, s('path', { d: shapes[p.shape], fill: tone || tones[p.tone] }), s('g', { class: 'eyes' }, eye(x1), eye(x2)))
 }
 /** Nobody in particular yet: Easelbot picks. Three small faces that share one place. */
 export function many(list, size = 28) { const g = document.createElement('span'); g.className = 'faces'; g.style.setProperty('--s', size + 'px'); g.setAttribute('aria-hidden', 'true'); g.append(...list.slice(0, 3).map(a => face(a, Math.round(size * .68)))); return g }

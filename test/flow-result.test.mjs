@@ -25,6 +25,7 @@ test('a program runs in Result and hears what you type', async t => {
 test('work handed to a named AI goes to that AI, and it is written on everything', async t => {
   const { p, send, board, calls, shot } = await flow(t); await send('Hand over the title'); const b = await board(b => b.team?.length && b.team[0].state === 'run'); assert.equal(b.team[0].ai, 'Codex Large'); assert.match((await until(() => calls().find(c => c.team), 'the answer about the team')).team.result.content[0].text, /The title \(Codex Large\)/)
   await until(async () => (await p.locator('.crew-ai').count()) === 1); assert.equal((await p.locator('.crew-ai').innerText()).trim(), 'Codex Large'); await shot('team-ai'); assert.ok(b.turns[0].ai); assert.ok((await p.locator('.turn .ask-t small, .turn').first().innerText()).includes('with ' + b.turns[0].ai))
+  assert.equal(await p.locator('.part').count(), 1, 'the helper has a tile on the canvas'); assert.ok(await p.locator('.agent-cur').count() >= 1, 'and a cursor with a name'); await p.locator('.part').click(); await p.getByRole('button', { name: 'All agents' }).click(); await p.locator('.part').waitFor()
   await p.click('#look-one'); await p.getByRole('menuitem', { name: 'More ways to look' }).click(); await p.locator('#pop [data-view=office]').click(); await until(async () => (await p.locator('.vw-office').innerText()).includes('Large'))
 })
 test('what kind of thing it is comes from what was made', () => {

@@ -7,4 +7,6 @@ desktop/out
 .flow-*
 desktop/next
 relay/cloudflare/.online.jsonc
+film/promo/mix.wav
+film/promo/mix.f32
 relay/cloudflare/site

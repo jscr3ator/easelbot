@@ -25,15 +25,13 @@ function render(home, name, fragment) {
     { '@type': 'ListItem', position: 2, name: labels[name], item: url }
   ] }]
   const content = body.replace(/<!-- video ([a-z0-9-]+) -->/g, (_, id) => {
-    const { caption, description, duration, date = '2026-12-24T12:00:00Z' } = meta.videos[id]
-    const launch = id === 'launch'
-    const poster = launch ? '/home/film.webp' : `/home/v/${id}.webp`
-    const src = launch ? '/film/720.mp4' : `/film/${id}.mp4`
+    const { caption, description, duration, date = '2026-12-24T12:00:00Z', size: [w, h] = [1280, 720] } = meta.videos[id]
+    const poster = `/home/v/${id}.webp`, src = `/film/${id}.mp4`
     graph.push({ '@type': 'VideoObject', name: caption, description, thumbnailUrl: origin + poster,
       contentUrl: origin + src, uploadDate: date, duration })
     return `<figure>
-<video ${launch ? '' : 'muted loop '}playsinline preload="none" controls poster="${poster}" src="${src}${launch ? '?2' : ''}" width="${launch ? 1160 : 1280}" height="${launch ? 653 : 720}" aria-label="${escape(caption)}"></video>
-<figcaption><button class="pill" type="button" hidden>Play</button><span>${escape(caption)}<small>${launch ? 'With music.' : 'Real run. Waiting time sped up.'}</small></span></figcaption>
+<video muted loop playsinline preload="none" controls poster="${poster}" src="${src}" width="${w}" height="${h}" aria-label="${escape(caption)}"></video>
+<figcaption><button class="pill" type="button" hidden>Play</button><span>${escape(caption)}<small>Real run. Waiting time sped up.</small></span></figcaption>
 </figure>`
   })
   const data = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replaceAll('<', '\\u003c')

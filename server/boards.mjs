@@ -192,8 +192,17 @@ export class Boards {
   browser(b) {
     let w = this.browsers.get(b.id); if (w) return w
     const local = () => [b.liveURL, b.previewURL].map(u => { try { const x = new URL(u); return Number(x.port || (x.protocol === 'https:' ? 443 : 80)) } catch { return 0 } }).filter(p => p && !this.reserved().includes(p))
+    // What a helper's browser does, for its tile on the main canvas: where it points, which site it is on, and a picture now and then.
+    const tell = e => { for (const s of this.watchers.get(b.helps) || []) s({ type: 'peer', from: b.id, ...e }) }; let seen = 0, later, last
+    const peek = e => {
+      if (e.type === 'cursor') return tell({ do: e.do, x: e.x, y: e.y }); if (e.type === 'where') { let host = ''; try { host = new URL(e.url).hostname } catch {} return host && tell({ do: 'open', url: host }) } if (e.type !== 'cast') return
+      last = e.data; if (!later) { later = setTimeout(() => { later = null; seen = Date.now(); if (this.watchers.get(b.helps)?.size) tell({ do: 'see', data: last }) }, Math.max(0, 600 - (Date.now() - seen))); later.unref?.() }
+    }
     w = new AgentBrowser({
-      turn: () => b.turns.at(-1), ownPorts: local, ownURL: async () => { if (b.trust !== 'careful') await this.awake(b); return b.previewURL || b.liveURL }, send: e => { for (const s of this.watchers.get(b.id) || []) s(e) },
+      turn: () => b.turns.at(-1), ownPorts: local, ownURL: async () => { if (b.trust !== 'careful') await this.awake(b); return b.previewURL || b.liveURL }, send: e => {
+        for (const s of this.watchers.get(b.id) || []) s(e)
+        if (b.helps) peek(e) // the main canvas sees its helpers work too
+      },
       onPage: async p => {
         const turn = b.turns.at(-1), pid = id(); if (!turn || !this.boards.has(b.id)) return
         if (!p.note && (/\/sorry\/|captcha/i.test(p.url) || (useless(p.title, 'x'.repeat(60)) && !/^(127\.|localhost)/.test(new URL(p.url).hostname)))) return // a page that only asks if it is a robot

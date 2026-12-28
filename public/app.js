@@ -5,12 +5,12 @@ import { ideasNode, inside, placeOf, show, draftNode, musing } from './cards.js'
 import { lineWith, matchOf } from './find.js'
 import { continueRequest, buildRequest, fixRequest, everyday, broke, isSite, levelName, madeFiles, picsOf, reasoning, research, story, tell, fileName, wayOf } from './plain.js'
 import { runs, isTest, mainOf } from './layout.js'
-import { names } from './now.js'
+import { momentsOf, names } from './now.js'
 import { kinds as panelKinds } from './panels.js'
 import { levels, makeSetup } from './setup.js'
 import { makeFirst } from './first.js'
 import { makePeople, face } from './people.js'
-import { team } from './team.js'
+import { aiOf, colorsOf, isBusy, lineOf, team } from './team.js'
 import { makeViews } from './views.js'
 import { makeIdle } from './idle.js'
 import { makeWays } from './ways.js'
@@ -86,6 +86,15 @@ const canvas = makeCanvas({
   stage: $('#stage'), world: $('#world'), onOpen: s => openStep(s), onZoom: k => $('#z-fit').textContent = Math.round(k * 100) + '%',
   onRun: path => play(path), onMove: f => quiet(act('PATCH', `/boards/${active}/frames/${f.id}`, { x: f.x, y: f.y })),
   onLook: (pics, i, title) => gallery(pics, i, title), onUndo: undo, onFile: path => viewFile(path), load: path => api('GET', `/boards/${active}/file?path=${encodeURIComponent(path)}`),
+  /** The helpers at work on this canvas, each with a colour of its own and its newest picture: the page open in its browser, else what it made, else its steps so far. */
+  helpers(b) {
+    if (b.helps) return []; const colors = colorsOf(b)
+    return (b.team || []).filter(isBusy).map(h => {
+      const c = boards.get(h.board), web = h.state === 'run' && c?.live?.at === 'browser', f = c && cover(c), page = web && c.turns.at(-1)?.trail?.findLast(x => x.kind === 'page' && x.shot), pic = page && page.at > (f?.at || 0) ? page : f
+      return { id: h.id, name: h.name, who: h.who, board: h.board, color: colors.get(h.id), web, view: c?.view || f?.view || 'desktop', shot: pic ? pic.shot || pic.id : null, steps: pic || !c ? [] : momentsOf(c, boards, { helpers: false }).filter(m => m.kind !== 'ask' && m.title).slice(-5).map(m => m.title), line: lineOf(h, c), ai: aiOf(h, c) }
+    })
+  },
+  onPart: id => select(id), canPart: p => me.role === 'own' && !!p?.board && boards.has(p.board),
   onItem(iid, p) {
     if (watches() || (me.role === 'comment' && !p?.say && p?.done === undefined)) return; const at = `/boards/${active}/items/${iid}`; if (!p) return quiet(act('DELETE', at)); if (!p.use) return quiet(act('PATCH', at, p))
     if (p.shot) give({ shot: p.shot, name: p.name }); else if (p.text.trim()) { text.value = [text.value.trim(), p.text.trim()].filter(Boolean).join('\n'); wrote() } text.focus()
@@ -564,7 +573,7 @@ const wrote = () => { grow(text); drafts[active || ''] = text.value; try { sessi
 /** Several agents: a team for one big request, or one more next to the one that works. */
 let apart = false, apartModel = null
 const canTeam = () => { const b = cur(); return me.role === 'own' && !me.mine && !goalOn && !(b ? b.status === 'working' || b.helps || b.mode === 'plan' : versus.length || mode === 'plan') }, teamOn = () => agents.who() === 'team' && canTeam()
-const crew = team({ boards, cur: () => cur(), me: () => me, act, select: id => select(id), cover: b => cover(b), wayOf, moved: () => canvas.aim(), toast })
+const crew = team({ boards, cur: () => cur(), me: () => me, act, select: id => select(id), cover: b => cover(b), wayOf, moved: () => canvas.aim(), toast, onCanvas: () => innerWidth > 760 && (!looks || looks.plain()) && canvas.crew })
 const beside = () => { const b = cur(); return !!b && b.status === 'working' && !b.helps && me.role === 'own' && !me.mine }
 /** Who does it, with which AI, and how long it may think: one small menu. */
 function whoMenu(at = $('#who')) {
@@ -749,9 +758,9 @@ function news(m) {
   if (m.type === 'unsaved') return toast('Could not save your canvases. Check disk space and permissions. Keep Easelbot open while it tries again.')
   if (m.type === 'saved') return toast('Your canvases are saved again.')
   if (m.type === 'many') return m.list.forEach(news); if (m.type === 'app') return ownNews(m.app); if (m.type === 'hand') return takeOver(m.link)
-  if (m.type === 'here' || m.type === 'mate') { if (m.type === 'here') { const was = company; company = m.here.some(p => p.board && p.board === active); if (company) seen(); if (company !== was) drafted() } return people.on(m) } if (m.type === 'note') return canvas.noteNode(m.id)?.hear?.(m); if (m.type === 'web') { if (m.id === active) { canvas.web.on(m.e); const c = m.e.type === 'cast' ? m.e.data : m.e.type === 'now' && m.e.cast; if (c) for (const f of casts) f(c) } return } if (m.type === 'term') return termNow?.hear(m.e); if (m.type === 'hi') return
+  if (m.type === 'here' || m.type === 'mate') { if (m.type === 'here') { const was = company; company = m.here.some(p => p.board && p.board === active); if (company) seen(); if (company !== was) drafted() } return people.on(m) } if (m.type === 'note') return canvas.noteNode(m.id)?.hear?.(m); if (m.type === 'web') { if (m.id === active) { if (m.e.type === 'peer') canvas.peer(m.e); else canvas.web.on(m.e); const c = m.e.type === 'cast' ? m.e.data : m.e.type === 'now' && m.e.cast; if (c) for (const f of casts) f(c) } return } if (m.type === 'term') return termNow?.hear(m.e); if (m.type === 'hi') return
   if (m.type === 'speed') { if (m.id === active) speed(m); return }
-  if (m.type === 'live') { const b = boards.get(m.id), was = b?.live; if (b) { b.live = m.live; if (m.id === active) { m.live.g = was?.g; player(); saying(b) } } return }
+  if (m.type === 'live') { const b = boards.get(m.id), was = b?.live; if (b) { b.live = m.live; if (m.id === active) { m.live.g = was?.g; player(); saying(b) } else if (b.helps && b.helps === active) { canvas.lines(); crew.draw() } } return }
   if (m.type === 'board') { alertFor(boards.get(m.board.id), m.board); mentioned(boards.get(m.board.id), m.board); boards.set(m.board.id, m.board); if (m.board.id === active) seenAt[active] = Date.now(); if (contestNow && m.board.group === contestNow) contest(contestNow) } else if (m.type === 'folders') folders = m.folders; else if (m.type === 'looks') { picker.hear(m.looks); if (!picker.get(look)) look = null; return composer() } else if (m.type === 'crew') { agents.hear(m.agents); return composer() } else if (m.type === 'gone') { boards.delete(m.id); delete store['fold:' + m.id]; if (active === m.id) { select(null); return } }
   draw()
 }

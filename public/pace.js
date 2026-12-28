@@ -4,7 +4,7 @@ export const EVERY = { state: 500, mate: 200, cast: 700 }
 const free = new Set(['web', 'here', 'term', 'note', 'hi', 'ready'])
 /** Which older message this one replaces, and how often its kind may go. Nothing for messages that all count. */
 export function kindOf(m) {
-  if (m.type === 'live') return ['state', 'live ' + m.id]; if (m.type === 'board') return ['state', 'board ' + m.board.id]; if (m.type === 'web' && m.e?.type === 'cast') return ['cast', 'cast ' + m.id]
+  if (m.type === 'live') return ['state', 'live ' + m.id]; if (m.type === 'board') return ['state', 'board ' + m.board.id]; if (m.type === 'web' && m.e?.type === 'cast') return ['cast', 'cast ' + m.id]; if (m.type === 'web' && m.e?.do === 'see') return ['cast', 'see ' + m.e.from]
   if (m.type === 'mate') return ['mate', 'mate ' + m.id + ' ' + ['at', 'view', 'draft', 'ink'].find(k => k in m)]; return null
 }
 export class Pace {

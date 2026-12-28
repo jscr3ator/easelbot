@@ -9,4 +9,6 @@ desktop/next
 relay/cloudflare/.online.jsonc
 film/promo/mix.wav
 film/promo/mix.f32
+film/flow/mix.wav
+film/flow/mix.f32
 relay/cloudflare/site

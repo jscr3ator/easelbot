@@ -24,7 +24,7 @@ export function makePeople({ go, api, act, toast, view, shut, getMe, board, canv
   async function open(made, again) {
     let s; try { s = await api('GET', '/people') } catch (e) { return toast(e.message) } const b = board(), n = s.people.length
     const act2 = async (m, body, words) => { try { const r = await act(m, '/people', body); if (words) toast(words); return r || {} } catch { return null } }
-    const link = async body => { const r = await act2('POST', body); if (r) { const p = body.name || s.people.find(p => p.id === body.id)?.name; await copy(r.link); open({ ...r, name: p, role: body.role || s.people.find(p => p.id === body.id)?.role }) } }
+    const link = async body => { const r = await act2('POST', body); if (r) { const p = body.name || s.people.find(p => p.id === body.id)?.name; copy(r.link); open({ ...r, name: p, role: body.role || s.people.find(p => p.id === body.id)?.role }) } }
     const pick = (label, opts, now, on) => { const x = el('select', { 'aria-label': label, onchange: () => on(x.value) }, opts.map(([v, t]) => t === undefined ? el('hr') : el('option', { value: v, selected: v === now }, t))); return x }
     const name = el('input', { type: 'text', placeholder: 'Their name', 'aria-label': 'Add someone by name', maxLength: 30, autocomplete: 'off' }), hint = el('p', { class: 'sh-h' }, means.watch), role = pick('What they may do', Object.entries(says), 'watch', v => { hint.textContent = means[v] })
     const row = (p, sub, end) => el('li', {}, face(p), el('span', { class: 'tx' }, el('b', {}, p.name), el('small', {}, sub)), end)

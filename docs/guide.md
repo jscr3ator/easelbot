@@ -58,10 +58,20 @@ Changes go into the real files of your project when you save, and undo puts them
 - Ctrl K finds any canvas or action.
 
 - Desktop apps are opened in a hidden window, tried by the agent and shown as a picture. This needs Linux with GTK's `gtk4-broadwayd` or `broadwayd`. Terminal programs are played the same way and you see their screen. Spreadsheets open with their pages and totals.
-- When the agent searches the web, a card shows what it looked for and the places it found, each with a small picture. Easelbot takes those itself, through the same filter as the agent's browser: no logins, nothing on your own network, and nothing is clicked or accepted. If the answer links to a page that does not exist, the card says so. On "Check with me" it opens none of them.
+- When the agent searches the web, a card shows what it looked for and the places it found, each with a small picture. Easelbot takes those itself, through the same filter as the agent's browser: no logins, nothing on your own network, and nothing is clicked or accepted. If the answer links to a page that does not exist, the card says so. On "Ask more" it opens none of them.
 - When the agent asks a connected app, the answer shows up as a card: a table, a chart, facts, links, pictures or text.
 - The canvas menu can download the project as a ZIP. Files that hold keys and folders that can be rebuilt, such as `node_modules`, stay out.
 - Every step says what it did, why, and what came of it.
+
+### When it asks you
+
+The button at the left of the message box says how much the AI may do by itself on this canvas:
+
+- **Ask more**: it asks before it runs a program or looks something up online.
+- **Ask first**: it asks before it installs something, leaves the project folder or reads saved secrets. This is how every canvas starts.
+- **Full access**: it never asks. It may install things, leave the project folder and read saved secrets, and so may its helpers. Use it only for work you fully trust.
+
+A question also has **Give full access** on it, which says yes and stops the questions on that canvas. Other canvases keep their own setting. While full access is on, only you can send requests there, not your guests.
 
 ### Views
 

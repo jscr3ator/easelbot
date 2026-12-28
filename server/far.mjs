@@ -10,11 +10,13 @@ import { BUSY, OVER, roomOf, untilTomorrow } from '../relay/room.mjs'
 import { makeTickets } from './tickets.mjs'
 const keep = ['authorization', 'content-type'], back = ['content-type', 'x-left-out']
 export const relayAt = u => { let x; try { x = new URL(u) } catch { throw Object.assign(new Error('That is not a web address.'), { status: 400 }) } if (x.protocol !== 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(x.hostname)) throw Object.assign(new Error('A relay needs a safe address that starts with https.'), { status: 400 }); return x.origin }
+/** A name longer than about 100 bytes is cut off by the system, and then two Easelbots could meet at the same one. */
+export const socketIn = dir => { const name = `easelbot-${randomBytes(8).toString('hex')}.sock`, at = join(dir, name); return Buffer.byteLength(at) < 100 ? at : join('/tmp', name) }
 export class Far {
   /** `handle(net)` answers requests and `live(net)` takes live connections, exactly as on the home network. */
   constructor({ home, site = '', handle, live, changed = () => {} }) {
     this.file = join(home, 'far.json'); this.net = { far: true, host: 'far', names: ['far'], key: randomBytes(24).toString('hex'), tickets: makeTickets(30 * 60000) }; Object.assign(this, { site, live: live(this.net), changed, state: 'off', lines: new Map() })
-    this.d = saved(this.file, {}); this.socket = process.platform === 'win32' ? `\\\\.\\pipe\\easelbot-${randomBytes(8).toString('hex')}` : join(process.env.XDG_RUNTIME_DIR || tmpdir(), `easelbot-${randomBytes(8).toString('hex')}.sock`); this.server = createServer(handle(this.net))
+    this.d = saved(this.file, {}); this.socket = process.platform === 'win32' ? `\\\\.\\pipe\\easelbot-${randomBytes(8).toString('hex')}` : socketIn(process.env.XDG_RUNTIME_DIR || tmpdir()); this.server = createServer(handle(this.net))
   }
   save() { writeFileSync(this.file + '.tmp', JSON.stringify(this.d), { mode: 0o600 }); renameSync(this.file + '.tmp', this.file) }
   async me() { if (!this.d.key) { this.d.key = await makeIdentity(); this.d.secret = randomBytes(32).toString('hex'); this.save() } return this.who ??= await identity(this.d.key) }

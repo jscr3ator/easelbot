@@ -599,7 +599,7 @@ export class Boards {
       else { let u; try { u = new URL(p.previewURL) } catch { throw bad('That is not a web address.') } if (!/^https?:$/.test(u.protocol)) throw bad('Use an address that starts with http.'); b.previewURL = u.href }
     }
     if (p.view && Object.hasOwn(views, p.view)) b.view = p.view
-    if (['normal', 'careful', 'free'].includes(p.trust)) { b.trust = p.trust; await this.guardrails(b) }
+    if (['normal', 'careful', 'free'].includes(p.trust)) for (const x of [b, ...[...this.boards.values()].filter(x => x.helps === b.id)]) { x.trust = p.trust; await this.guardrails(x); if (x.trust === 'free') for (const a of x.asks.filter(a => a.kind === 'permission')) await this.answer(x.id, a.id, { decision: 'once' }).catch(() => {}); if (x !== b) this.touch(x) } // its helpers follow, and what already waits is answered
     this.touch(b, true)
     if ('previewURL' in p) { delete b.devURL; this.capture(b) } else if (p.view) await this.capture(b)
   }

@@ -16,7 +16,7 @@ test('all setup tabs, safety and appearance persist, main menu and keyboard navi
   for (const [id, name] of Object.entries({ apps: 'Apps', accounts: 'AI accounts', know: 'Know-how', times: 'Schedule', safety: 'Safety', usage: 'Usage', prefs: 'Preferences', agents: 'Agents' })) {
     await p.click('[data-tab=' + id + ']')
     await p.locator('.set-h h2').getByText(name, { exact: true }).waitFor()
-    if (id === 'safety') await p.getByText('Check with me', { exact: true }).click()
+    if (id === 'safety') await p.getByText('Ask more', { exact: true }).click()
     if (id === 'prefs') await p.getByText('Dark', { exact: true }).click()
     await shot(id)
   }

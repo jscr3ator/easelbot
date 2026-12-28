@@ -34,7 +34,7 @@ export const topics = {
   desktop: `Window apps: default Python GTK4 with system /usr/bin/python3 where supported. Click and type a real example.`,
   extensions: `Browser extensions: plain MV3, no build. Save manifest.json with working popup first. Improve then test via extension_open and extension_click, verify page/tab changes and fix all errors. Never delegate testing or leave untested.`,
   canvases: `A canvas is one chat. The first page lists all canvases; "New canvas" or typing there starts one. The arrow at the top left goes back there. Ctrl K finds any canvas or action.
-- The menu (three dots, top right): rename, pin, move to a folder, archive, try another direction in a copy, "Ask me before…", save the chat, terminal, own buttons, project folder, preview address, delete.`,
+- The menu (three dots, top right): rename, pin, move to a folder, archive, try another direction in a copy, "Ask me before…" (also always visible next to the message box: Ask more, Ask first, Full access), save the chat, terminal, own buttons, project folder, preview address, delete.`,
   notes: `- Pencil (V moves, C circles, N is a sticky note): circle anything in a picture and write what is wrong; the agent changes that spot. "Hold for before" compares with the older picture.
 - The bar on the left: move, circle, sticky note, undo the last request. Its three dots: comment, put a picture here, fold everything, what is on this canvas, what changed, terminal.
 - The three dots at the top right switch a page between computer and phone size.`,

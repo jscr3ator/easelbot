@@ -42,7 +42,7 @@ test('project menu, export contents, files, privacy, folder, copy and original',
   await choose('Unpin'); await board(x => !x.pinned)
   await choose('Move to folder'); await p.locator('#pop').getByText('New folder').click()
   await p.fill('#pop input', message); await p.keyboard.press('Enter'); await board(x => x.folder)
-  await choose('Ask me before'); await p.getByText('Check with me').click()
+  await choose('Ask me before'); await p.getByText('Ask more').click()
   await board(x => x.trust === 'careful')
   await choose('Open project folder'); await until(() => existsSync(home + '/opened'))
   assert.equal(readFileSync(home + '/opened', 'utf8').trim(), b.dir)

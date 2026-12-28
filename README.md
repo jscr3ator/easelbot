@@ -10,7 +10,7 @@ See what your AI is making, while it makes it.
 
 <br>
 
-<a href="https://easelbot.com/film/promo.mp4"><img src="docs/film-cover.webp" width="812" alt="Play the Easelbot film, 35 seconds, with sound. Three agents build a flight app at the same time, each with its own cursor."></a>
+https://github.com/user-attachments/assets/a15d5e93-08b7-4ad5-b713-93dd16128e9f
 
 <img src="docs/canvas.webp" width="812" alt="A launch page for a speaker on the canvas. The speaker is circled in red, with a note: Show it in black and in orange too">
 

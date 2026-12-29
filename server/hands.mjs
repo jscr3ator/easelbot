@@ -30,6 +30,12 @@ export const tools = [
   tool('easelbot_show', 'Give navigation button.', { place: s(undefined, { enum: ['apps', 'accounts', 'know-how', 'schedule', 'safety', 'usage', 'preferences', 'changes', 'terminal', ...every.filter(v => v.scope !== 'all').map(v => v.id)] }) }, ['place']),
 ]
 
+/** Only for agents that work side by side, so nobody else pays for them in tokens. */
+export const mateTools = [
+  tool('easelbot_ask_agent', 'Ask an agent working beside you for a decision its part owns and you are blocked on, e.g. field names. Waits for the answer. You can not open its files, they join yours later. Not for what you can decide yourself.', { agent: s('Its name'), question: s('One exact question') }, ['agent', 'question']),
+  tool('easelbot_answer_agent', 'Answer an agent that asked you.', { answer: s(), agent: s('Its name, if several asked') }, ['answer']),
+]
+
 export const topics = {
   desktop: `Window apps: default Python GTK4 with system /usr/bin/python3 where supported. Click and type a real example.`,
   extensions: `Browser extensions: plain MV3, no build. Save manifest.json with working popup first. Improve then test via extension_open and extension_click, verify page/tab changes and fix all errors. Never delegate testing or leave untested.`,
@@ -49,7 +55,7 @@ CHANGES ("What changed" under the three dots in the left bar): save a checkpoint
   sharing: `- "Share" at the top right makes a personal link: they watch, comment, use only their own AI, or also the owner's AI. "Same network" works right away. "Anywhere" goes through the Easelbot website. For their own phone or other computers, the owner opens the menu at the top right of the first page, presses "Use anywhere", makes an account, and signs in on the website there. A friend who has Easelbot too presses "Use my own AI" on the shared page, or chooses "Open a link" in the menu of the first page there and can then use their own AI: it works on their computer with their account, and the owner approves the changes with "Put it in". Comments: the comment tool (M), with @name. Only the owner can invite, not you.`,
   views: `VIEWS: the button next to the title (or next to the folders on the first page) shows the same work another way: ${views.map(g => g.list.map(v => `${v.name} (${v.hint.toLowerCase()})`).join(', ')).join(', ')}. The message box stays. Switch for them with easelbot_show.`,
   team: `AGENTS: the button with the face, next to Send, decides who does the work. "Auto" picks by the words of the message and shows who and why before sending: no tokens used for that. Or pick one: they start with Designer, Builder, Researcher and Checker. "Change the agents" (also Setup, Agents): name, look, own AI and thinking time, how it works, which words call it, on or off, new ones. Only the person changes them there.
-SEVERAL AT ONCE: "Team" in the same menu splits a big request between agents that work at the same time. While one works, “New agent” above the message box starts another one for what you type. Each shows up at the top with its live picture; click it to look inside. Finished parts join the project by themselves and can be taken out again. It uses more of the plan. Name an AI ("delegate this to Claude Opus 5.6") and exactly that one does it, or you hear that it is not available. Every agent shows which AI it runs on.`,
+SEVERAL AT ONCE: "Team" in the same menu splits a big request between agents that work at the same time. While one works, “New agent” above the message box starts another one for what you type. Each shows up at the top with its live picture; click it to look inside. When one needs a decision from another, it asks it, and a line on the canvas shows who waits for whom; press the question to see who owns it. Finished parts join the project by themselves and can be taken out again. It uses more of the plan. Name an AI ("delegate this to Claude Opus 5.6") and exactly that one does it, or you hear that it is not available. Every agent shows which AI it runs on.`,
   panels: `PANELS: ask the agent for one ("add a checklist panel", "make a timer panel"). Drag a panel by its title; the bin removes it. Checklists can be ticked. Panels are not part of the project files.
 Make interactive requests immediately on the existing page/app or replace panels, charts, tables and explanations via easelbot_panel kind tool (reuse id). Use working controls with a filled example. Tell them to press Use it and click there.
 For tools use a ~420px body with inline style/script. Font, text and background provided. Use --ink, --soft, --line, --fill and --accent. Send a working ~30 lines immediately so it appears, then refine by id.`,
@@ -109,6 +115,8 @@ export class Hands {
   }
 }
 const acts = {
+  easelbot_ask_agent(b, a) { return this.boards.team.ask(b, a.agent, a.question) },
+  easelbot_answer_agent(b, a) { return this.boards.team.answer(b, a.agent, a.answer) },
   async easelbot_team(b, a) {
     if (b.mode === 'plan') throw bad('This canvas is set to “Plan first”. Describe the parts in your plan instead.'); const parts = few(a.parts, 6, 'parts'); if (parts.length < 2 && !parts[0]?.ai && !parts[0]?.who) throw bad('One part is not a team. Do it yourself.'); if (b.team?.some(h => h.batch && ['start', 'run', 'join'].includes(h.state))) throw bad('A team is already working here. Finish your turn, you hear when they are done.')
     const l = []; for (const p of parts) l.push({ name: line(p.name, 50, 'The name'), task: text(p.task, 12000, 'The task'), model: await this.called(p.ai), agent: this.boards.crew?.named(p.who) }); const made = await this.boards.team.add(b, l, { batch: id(), ask: b.turns.at(-1)?.text }), off = made.filter(h => h.state === 'failed')

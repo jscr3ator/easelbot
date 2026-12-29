@@ -220,6 +220,8 @@ export class Boards {
     const secret = id(24); this.hooked.set(dir, secret)
     try { await this.oc.call('PUT', '/api/experimental/mcp/canvas?' + new URLSearchParams({ 'location[directory]': dir }), { config: { type: 'remote', url: this.toolsURL + secret, oauth: false, codemode: false, timeout: { execution: 600000 } } }) } catch (e) { this.hooked.delete(dir); console.error('Could not add the browser tools:', e.message) }
   }
+  /** Does an agent that belongs to a team work in this folder? */
+  beside(secret) { const dir = [...this.hooked].find(([, s]) => s === secret)?.[0]; return !!dir && [...this.boards.values()].some(b => b.helps && b.dir === dir) }
   toolBoard(secret, session) { // the canvas whose agent is calling; without a name, the one in that folder that is working right now
     const dir = [...this.hooked].find(([, s]) => s === secret)?.[0]; if (!dir) return null; const own = this.boards.get(this.bySession.get(session)); if (own?.dir === dir) return own
     return [...this.boards.values()].filter(b => b.dir === dir && this.live.has(b.id)).sort((x, y) => this.live.get(y.id).started - this.live.get(x.id).started)[0] || null
@@ -434,7 +436,7 @@ export class Boards {
     return { files, pics, words: attachmentText(words) }
   }
   keepShot(data) { const shot = id(16); writeFileSync(join(this.home, 'shots', shot + '.png'), data); return shot }
-  async prompt(i, text, extra = '', attached, { goal, skills, agent, by, team, who, look, about, think } = {}) {
+  async prompt(i, text, extra = '', attached, { goal, skills, agent, by, team, who, look, about, think, aside } = {}) {
     const b = this.get(i); this.free(b); if (team && !b.helps && b.mode !== 'plan') extra += teamRequest(this.crew?.roster()); else if (!b.helps && b.mode !== 'plan' && delegates(text)) extra += delegateRequest; if (/^!\s*\S/.test(text || '')) return this.shell(b, text.trim().slice(1).trim())
     const a = this.attach(b, attached); text = str(text || (a.pics.length ? 'Have a look at this.' : ''), 20000, 'The message'); await this.settleUndo(b)
     skills = (Array.isArray(skills) ? skills : []).filter(s => typeof s === 'string' && s.length < 200).slice(0, 10); agent = typeof agent === 'string' && agent.length < 100 ? agent : null
@@ -442,7 +444,7 @@ export class Boards {
     const more = { command, skills, agent }, now = b.status === 'working' && !command && b.turns.at(-1), one = !now && !team && !b.helps ? this.crew?.choose(who, text, b.turns.findLast(t => t.who)?.who.id) : null; if (one) extra += await this.asAgent(b, one.agent); if (typeof about === 'string' && about) extra += `\n\n(They picked this on the page, and mean it: ${about.slice(0, 600)}. It may have moved: look for it in the files.)`; if (look && !b.helps) { extra += this.looks?.words(look) || ''; b.look = look }
     if (now) { // said while it works: part of the same piece of work, so everything it makes stays in one place
       const add = { id: id(), text, at: Date.now(), ...(by && { by }), ...(a.pics.length && { gave: a.pics }) }; if (asksHow(text)) add.quick = soFar(now, this.live.get(b.id), b.savedAt); (now.added ??= []).push(add); this.touch(b)
-      try { add.message = await this.send(b, `${body}${a.words}${extra}${interrupt}`, a.files, more); if (this.delivered.has(add.message)) add.seen = Date.now(); this.touch(b) } catch (e) { now.added = now.added.filter(x => x !== add); this.touch(b); throw e } return
+      try { add.message = await this.send(b, `${body}${a.words}${extra}${aside ? '' : interrupt}`, a.files, more); if (this.delivered.has(add.message)) add.seen = Date.now(); this.touch(b) } catch (e) { now.added = now.added.filter(x => x !== add); this.touch(b); throw e } return
     }
     if (goal) b.goal = { text, state: 'active' }
     const turn = { id: id(), text, at: Date.now(), reply: '', files: [], safe: tracked(b.dir), ...(b.model && { ai: this.nameOf(b.model) }), ...(levelLike(think) && { think }), ...(by && { by }), ...(one && { who: { id: one.agent.id, name: one.agent.name, look: one.agent.look, ...(one.why !== null && { why: one.why }) } }), ...(goal && { goal: true }), ...(a.pics.length && { gave: a.pics }) }

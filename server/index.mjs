@@ -161,7 +161,7 @@ const handle = net => async (q, r) => {
     if (path.startsWith('/tools/') && !net) { // OpenCode calling the visible browser; the random address is its key
       if (q.headers.origin || m !== 'POST') return r.writeHead(m === 'POST' ? 403 : 405).end()
       const secret = path.slice(7); if (![...boards.hooked.values()].includes(secret)) return r.writeHead(404).end()
-      const say = x => { const mine = () => { const b = boards.toolBoard(secret, x?.params?._meta?.['ai.opencode/sessionID'] || new URL(q.url, 'http://x').searchParams.get('s')); if (!b) throw new Error('No canvas is working right now.'); return b }; return answer(x, () => boards.browser(mine()), (name, a) => hands.run(mine(), name, a), (name, a) => boards.useApp(mine(), name, a)) }, msg = await body(q)
+      const say = x => { const mine = () => { const b = boards.toolBoard(secret, x?.params?._meta?.['ai.opencode/sessionID'] || new URL(q.url, 'http://x').searchParams.get('s')); if (!b) throw new Error('No canvas is working right now.'); return b }; return answer(x, () => boards.browser(mine()), (name, a) => hands.run(mine(), name, a), (name, a) => boards.useApp(mine(), name, a), () => boards.beside(secret)) }, msg = await body(q)
       const a = Array.isArray(msg) ? (await Promise.all(msg.slice(0, 20).map(say))).filter(Boolean) : await say(msg); return a && (!Array.isArray(a) || a.length) ? json(r, a) : r.writeHead(202).end()
     }
     if (path === '/hand' && m === 'POST' && !net) { // a shared link pressed in a normal browser: the open Easelbot asks whether to open it

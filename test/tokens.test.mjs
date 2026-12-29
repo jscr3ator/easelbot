@@ -16,7 +16,7 @@ test('Easelbot context budgets in characters, including serialized parameter sch
     'Guide + MCP list': 14600, 'OpenCode guide': 4800, 'Claude/Codex guide instead': 4900,
     'MCP list JSON': 9800, 'Browser tools': 2000, 'App/terminal/extension tools': 2800, 'Easelbot tools': 5200,
     'Help overview': 300, 'Normal post, excluding user': 0, 'New project suffix': 0,
-    'Custom command startup': 320, 'Mid-work suffix': 80, 'Team button': 340, 'Worker context': 300,
+    'Custom command startup': 320, 'Mid-work suffix': 80, 'Team button': 340, 'Worker context': 320,
     'Team return': 340, 'Circled note': 270, 'Reference + five elements': 540,
     'Upload label': 160, 'Long page + refs': 3450, 'Same page': 90, 'Find (many hits)': 1250,
     'Popup + controls + page': 3000, 'Terminal 80×24': 1100, 'App launch + console': 350,

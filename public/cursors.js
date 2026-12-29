@@ -86,3 +86,33 @@ export function makeCursors(world) {
     clear() { for (const o of all.values()) o.node.remove(); all.clear(); spots.clear(); pages.clear() },
   }
 }
+
+/** Who waits for whom: a line from the agent that is stuck to the one that owns the decision, and the question itself, which leads there.
+ *  The line leaves from the side that faces the other one. Two in the same column are joined by a bow on the left, where nothing else is. */
+export function route(a, b) {
+  const mid = s => s.y + s.h / 2, over = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0
+  if (over) { const x = Math.min(a.x, b.x), y1 = mid(a), y2 = mid(b), out = x - 26 - Math.min(40, Math.abs(y2 - y1) / 12); return { d: `M${a.x} ${y1}C${out} ${y1} ${out} ${y2} ${b.x} ${y2}`, end: [b.x, y2] } }
+  const right = b.x > a.x, x1 = right ? a.x + a.w : a.x, x2 = right ? b.x : b.x + b.w, y1 = mid(a), y2 = mid(b), bend = Math.max(30, Math.abs(x2 - x1) / 2) * (right ? 1 : -1); return { d: `M${x1} ${y1}C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`, end: [x2, y2] }
+}
+export function makeWaits(world) {
+  const all = new Map(), svgEl = (n, a) => { const e = document.createElementNS(ns, n); for (const k in a) e.setAttribute(k, a[k]); return e }
+  const svg = svgEl('svg', { class: 'stuck-lines', 'aria-hidden': 'true', width: 1, height: 1 }); let sig = ''
+  return {
+    /** list: { key, from, to, a, b, color, name, text, open }: `a` and `b` are where the two windows stand, `color` is that of the one who owns the answer. */
+    show(list) {
+      const s = JSON.stringify(list.map(({ open, ...l }) => [l, !!open])); if (s === sig && (!list.length || svg.parentNode)) return; sig = s
+      if (list.length && !svg.parentNode) world.append(svg); if (!list.length) svg.remove(); const keep = new Set(list.map(l => l.key)), nth = new Map()
+      for (const l of list) {
+        let o = all.get(l.key); if (!o) {
+          const g = svgEl('g'), paths = ['halo', 'line'].map(c => svgEl('path', { class: c, pathLength: 1 })), flow = svgEl('path', { class: 'flow' }), dot = svgEl('circle', { r: 7 }); g.append(...paths, flow, dot); svg.append(g)
+          const says = el('b'), asks = el('span'), node = el('button', { type: 'button', class: 'stuck-on' }, el('i'), says, asks); node.addEventListener('pointerdown', e => e.stopPropagation()); all.set(l.key, o = { g, paths: [...paths, flow], dot, node, says, asks })
+        }
+        const r = route(l.a, l.b), up = nth.get(l.from) || 0; nth.set(l.from, up + 1); o.g.style.setProperty('--agent', l.color); o.node.style.setProperty('--agent', l.color); for (const p of o.paths) p.setAttribute('d', r.d); o.dot.setAttribute('cx', r.end[0]); o.dot.setAttribute('cy', r.end[1])
+        o.says.textContent = 'Asked ' + l.name; o.asks.textContent = l.text; o.node.title = `${l.text}\nShow ${l.name}`; o.node.setAttribute('aria-label', `Waiting for ${l.name}: ${l.text}. Show ${l.name}`); o.node.disabled = !l.open; o.node.onclick = l.open || null
+        Object.assign(o.node.style, { width: l.a.w - 24 + 'px', transform: `translate(${l.a.x + 12}px,${l.a.y + l.a.h - 12 - 70 - up * 78}px)` }); if (!o.node.parentNode) world.append(o.node)
+      }
+      for (const [k, o] of all) if (!keep.has(k)) { o.g.remove(); o.node.remove(); all.delete(k) }
+    },
+    clear() { sig = ''; for (const o of all.values()) { o.g.remove(); o.node.remove() } all.clear(); svg.remove() },
+  }
+}

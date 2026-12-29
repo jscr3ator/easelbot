@@ -1,6 +1,6 @@
 import { imageResult } from './results.mjs'
 // The tools OpenCode gets for the visible browser and for Easelbot itself (a small MCP server: JSON-RPC over HTTP).
-import { tools as own } from './hands.mjs'
+import { mateTools, tools as own } from './hands.mjs'
 /** Claude and Codex both call our tools mcp__canvas__…; told the plain name, they look for it and find nothing. */
 export const toolNames = t => String(t || '').replace(/\bcanvas_(?=(browser|easelbot|app|extension|terminal)_)/g, 'mcp__canvas__')
 const s = (d, more) => ({ type: 'string', description: d, ...more }), ref = s('Latest ref e.g. e12'), full = { type: 'boolean' }, enter = { type: 'boolean' }
@@ -33,16 +33,16 @@ const actions = {
   browser_scroll: (b, a) => b.scroll(a.direction), browser_back: b => b.back(), browser_pin: (b, a) => b.pin(String(a.why || ''), a.ref), browser_look: async (b, a) => imageResult(b.turn?.(), 'browser_look', await b.look(a.full === true), a.full),
 }
 /** Answers one JSON-RPC message, or returns null when no answer is due. */
-export async function answer(m, browser, easelbot, app) {
+export async function answer(m, browser, easelbot, app, beside) {
   if (!m || m.jsonrpc !== '2.0' || typeof m.method !== 'string') return { jsonrpc: '2.0', id: m?.id ?? null, error: { code: -32600, message: 'Invalid request' } }
   if (m.id === undefined) return null
   const ok = result => ({ jsonrpc: '2.0', id: m.id, result })
   if (m.method === 'initialize') return ok({ protocolVersion: m.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'canvas', version: '0.2.0' } })
   if (m.method === 'ping') return ok({})
-  if (m.method === 'tools/list') return ok({ tools: [...tools, ...appTools, ...own] })
+  if (m.method === 'tools/list') return ok({ tools: [...tools, ...appTools, ...own, ...(beside?.() ? mateTools : [])] })
   if (m.method !== 'tools/call') return { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Unknown method' } }
   const { name, arguments: a = {} } = m.params || {}, text = r => ok({ content: [{ type: 'text', text: String(r) }] }), wrong = e => ok({ isError: true, content: [{ type: 'text', text: String(e.message).split('\n')[0].slice(0, 300) }] })
-  if (easelbot && own.some(t => t.name === name)) try { return text(await easelbot(name, a)) } catch (e) { return wrong(e) }
+  if (easelbot && [...own, ...mateTools].some(t => t.name === name)) try { return text(await easelbot(name, a)) } catch (e) { return wrong(e) }
   if (app && appTools.some(t => t.name === name)) try { const r = await app(name, a); return r.image ? ok({ content: [{ type: 'image', data: r.image, mimeType: 'image/png' }] }) : text(r) } catch (e) { return wrong(e) }
   if (!Object.hasOwn(actions, name)) return { jsonrpc: '2.0', id: m.id, error: { code: -32602, message: 'Unknown tool' } }
   try { const b = browser(name, a), r = await b.run(() => actions[name](b, a)); return ok({ content: [r.image ? { type: 'image', data: r.image, mimeType: 'image/jpeg' } : { type: 'text', text: r }] }) }

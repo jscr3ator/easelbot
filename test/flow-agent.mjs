@@ -52,6 +52,7 @@ createInterface({ input: process.stdin }).on('line', async line => {
   }
   if (text.startsWith('Change site')) { const diff = '<!doctype html><title>Tea</title><h1>Black tea</h1><input>'; writeFileSync('index.html', diff); item({ type: 'fileChange', changes: [{ path: join(process.cwd(), 'index.html'), kind: { type: 'update' }, diff }] }) }
   if (text.startsWith('Hand over')) { const r = await fetch(url, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name: 'easelbot_team', arguments: { parts: [{ name: 'The title', task: 'Pause here', ai: 'codex large' }] } } }) }); log({ team: await r.json() }) }
+  if (text.startsWith('Side by side')) { const r = await fetch(url, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name: 'easelbot_team', arguments: { parts: ['Pages', 'Orders API', 'Labels'].map(name => ({ name, task: 'Pause here' })) } } }) }); log({ team: await r.json() }) }
   if (text.startsWith('Write ')) {
     const path = text.startsWith('Write site') ? 'index.html' : 'tea.txt', diff = path === 'index.html' ? '<!doctype html><title>Tea</title><h1>Green tea</h1>' : text.split('\n')[0]
     writeFileSync(path, diff); item({ type: 'fileChange', changes: [{ path: join(process.cwd(), path), kind: { type: 'add' }, diff }] })

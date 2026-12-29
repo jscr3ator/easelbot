@@ -5,7 +5,7 @@ import { ideasNode, inside, placeOf, show, draftNode, musing } from './cards.js'
 import { lineWith, matchOf } from './find.js'
 import { continueRequest, buildRequest, fixRequest, everyday, broke, isSite, levelName, madeFiles, picsOf, reasoning, research, story, tell, fileName, wayOf } from './plain.js'
 import { runs, isTest, mainOf } from './layout.js'
-import { momentsOf, names, ownPage, stepOf } from './now.js'
+import { momentsOf, needsOf, names, ownPage, stepOf } from './now.js'
 import { kinds as panelKinds } from './panels.js'
 import { levels, makeSetup } from './setup.js'
 import { makeFirst } from './first.js'
@@ -93,7 +93,7 @@ const canvas = makeCanvas({
     return team.filter(h => isBusy(h) || (h.batch && h.turn === since && h.state === 'in' && (going || ownPage(boards.get(h.board))))).map(h => {
       const c = boards.get(h.board), web = h.state === 'run' && c?.live?.at === 'browser', f = c && cover(c), own = c && ownPage(c), page = web ? c.turns.at(-1)?.trail?.findLast(x => x.kind === 'page' && x.shot) : own && (own.at > (f?.at || 0) || !f?.files?.length) ? own : null, pic = page && (page === own || page.at > (f?.at || 0)) ? page : f
       const steps = c ? momentsOf(c, boards, { helpers: false }).filter(m => m.card && m.title).slice(-30) : [], last = steps.at(-1), tool = last && !web && !own && ['tool', 'run'].includes(last.card.kind) && last.at > (pic?.at || 0) // the tool it uses now says more than a picture from before
-      return { id: h.id, name: h.name, who: h.who, board: h.board, color: colors.get(h.id), web, done: !isBusy(h), view: c?.view || f?.view || 'desktop', shot: pic && !tool ? pic.shot || pic.id : null, steps: pic && !tool ? [] : steps.map(stepOf), line: lineOf(h, c), ai: aiOf(h, c) }
+      return { id: h.id, name: h.name, who: h.who, board: h.board, color: colors.get(h.id), web, done: !isBusy(h), view: c?.view || f?.view || 'desktop', shot: pic && !tool ? pic.shot || pic.id : null, steps: pic && !tool ? [] : steps.map(stepOf), line: lineOf(h, c), ai: aiOf(h, c), needs: needsOf(h) }
     })
   },
   onPart: (id, node) => goTo(id, node), canPart: p => me.role === 'own' && !!p?.board && boards.has(p.board),

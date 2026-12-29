@@ -6,13 +6,13 @@ import { appNode, askNode, boardNode, columnNode, hostOf, ideasNode, itemNode, t
 import { fileName, madeFiles, story } from './plain.js'
 import { panelNode } from './panels.js'
 import { HEAD, SIDE, place, plan, runs, isTest, mainOf } from './layout.js'
-import { makeCursors, partNode, toneOf } from './cursors.js'
+import { makeCursors, makeWaits, partNode, toneOf } from './cursors.js'
 const ns = 'http://www.w3.org/2000/svg', calm = matchMedia('(prefers-reduced-motion:reduce)')
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const label = { queued: 'Waiting for the next step', seen: 'Working on it', done: 'Changed', answered: 'Answered, no visible change', stopped: 'Stopped before finishing', failed: 'Did not finish' }
 
 export function makeCanvas({ stage, world, onOpen, onNote, onMove, onDev, onZoom, onLook, onUndo, onItem, onPlace, onFile, onRun, onFollow = () => {}, onFix, onUse, onHand = () => {}, onPoint, onView, onInk = () => {}, onFree = () => {}, onTalk, typing, clear = () => ({ top: 104, bottom: 250, side: 64 }), load, helpers = () => [], onPart = () => {}, canPart = () => false }) {
-  const web = makeBrowser(), cursors = makeCursors(world); let aimAt = ''
+  const web = makeBrowser(), cursors = makeCursors(world), waits = makeWaits(world); let aimAt = ''
   let folds = {}, mode = 'draw', cam = { x: 0, y: 0, k: 1 }, board = null, lay = null, follow = true, known = new Set(), anim, draft = null, sig = '', led = false, inks = new Map()
   /** A spot said in a way that also fits a canvas folded differently: which thing it is on, and where on it. */
   const spotOf = (x, y) => { const out = [x, y]; if (lay) for (const [k, s] of lay.spots) if (x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h) return [...out, k, x - s.x, y - s.y]; return out }, spotTo = ([x, y, k, dx, dy]) => { const s = k && lay?.spots.get(k); return s ? [s.x + dx, s.y + dy] : [x, y] }
@@ -173,8 +173,8 @@ export function makeCanvas({ stage, world, onOpen, onNote, onMove, onDev, onZoom
 
   function render(b) {
     const swap = b?.id !== board?.id; board = b
-    if (!b) { nodes.clear(); world.replaceChildren(); lay = null; sig = ''; cursors.clear(); return }
-    if (swap) { using = null; web.reset(); aimAt = ''; nodes.clear(); world.replaceChildren(); cursors.clear(); shown.clear(); told.clear(); known = new Set(b.frames.flatMap(f => [f.id, f.shot || f.id])); follow = true; still(); clearDraft(); try { folds = JSON.parse(localStorage[foldKey()] || '{}') } catch { folds = {} } }
+    if (!b) { nodes.clear(); world.replaceChildren(); lay = null; sig = ''; cursors.clear(); waits.clear(); return }
+    if (swap) { using = null; web.reset(); aimAt = ''; nodes.clear(); world.replaceChildren(); cursors.clear(); waits.clear(); shown.clear(); told.clear(); known = new Set(b.frames.flatMap(f => [f.id, f.shot || f.id])); follow = true; still(); clearDraft(); try { folds = JSON.parse(localStorage[foldKey()] || '{}') } catch { folds = {} } }
     const hs = helpers(b) || [], s = JSON.stringify([b.id, b.live?.at, b.live?.card, b.turns, b.frames, b.notes, b.items, b.status, b.needsDev, b.shotError, b.error, folds, hs]); if (s === sig) return
     // Hold redraws while the pencil is down, so the mark is never wiped mid-stroke.
     if (draft && !swap) { queued = true; return }
@@ -204,7 +204,7 @@ export function makeCanvas({ stage, world, onOpen, onNote, onMove, onDev, onZoom
       }
     }
     // What folded away fades out; everything that stays keeps its own element, so nothing flickers.
-    const keep = new Set(use.values()); for (const n of [...world.children]) if (!keep.has(n) && !n.classList.contains('leave') && !n.classList.contains('mate') && !n.classList.contains('agent-cur')) { if (swap || n === web.node) n.remove(); else { n.classList.add('leave'); setTimeout(() => n.classList.contains('leave') && n.remove(), 200) } }
+    const keep = new Set(use.values()); for (const n of [...world.children]) if (!keep.has(n) && !n.classList.contains('leave') && !n.classList.contains('mate') && !n.classList.contains('agent-cur') && !n.matches('.stuck-lines,.stuck-on')) { if (swap || n === web.node) n.remove(); else { n.classList.add('leave'); setTimeout(() => n.classList.contains('leave') && n.remove(), 200) } }
     for (const k of [...nodes.keys()]) if (!use.has(k)) nodes.delete(k)
     let ref = null; for (const n of [...keep].reverse()) { if (n.nextSibling !== ref && !n.contains(document.activeElement) && !n.querySelector('iframe')) world.insertBefore(n, ref); ref = n } // the reading order follows the layout, for keyboards and screen readers
     settle(rows, use, was); for (const f of b.frames) known.add(f.id).add(f.shot || f.id)
@@ -218,6 +218,8 @@ export function makeCanvas({ stage, world, onOpen, onNote, onMove, onDev, onZoom
     if (on) { const who = board.turns.at(-1)?.who, name = who?.name || board.by || 'The agent'; list.push({ key: 'main', name, color: who ? toneOf(who) : 'var(--pencil)', rest: [on.x + on.w - 18, on.y + on.h - 18] }) }
     for (const p of lay.rows.flatMap(r => r.parts)) { const s = !p.done && lay.spots.get(p.key); if (s) list.push({ key: p.key, name: p.who?.name || p.name, part: p.name, color: p.color, shot: p.shot, rest: [s.x + s.w - 18, s.y + s.h - 18], from: p.board, web: p.web, phone: p.view === 'phone', pic: { x: s.x, y: s.y + HEAD, w: s.w, h: s.h - HEAD }, tile: lay.use.get(p.key) }) }
     cursors.show(list)
+    const all = lay.rows.flatMap(r => r.parts), spot = p => lay.spots.get(p.key) // who waits for whom
+    waits.show(all.flatMap(p => (p.needs || []).flatMap(n => { const o = all.find(x => x.id === n.to), a = spot(p), b = o && spot(o); return a && b ? [{ key: n.id, from: p.id, to: o.id, a: { x: a.x, y: a.y, w: a.w, h: a.h }, b: { x: b.x, y: b.y, w: b.w, h: b.h }, color: o.color, name: o.name, text: n.text, open: canPart(o) && (() => onPart(o.board, lay.use.get(o.key))) }] : [] })))
   }
   /** For the buttons around the canvas: are we still with the agent, and how much is tucked away? */
   const state = () => { const l = lay && latest(), c = room(); if (!l) return { on: true, before: 0 }; const x = (l.x + l.w / 2) * cam.k + cam.x, y = (l.y + l.h / 2) * cam.k + cam.y; return { on: follow, busy: board.status === 'working', near: Math.abs(x - c.x) < c.w * .45 && Math.abs(y - c.y) < c.h * .45, before: lay.rows.before, past: lay.rows.past, reads: board.status !== 'working' && lay.rows.at(-1)?.open && (() => { const s = lay.spots.get('col:' + (lay.rows.findLast(r => !r.t.undone) || lay.rows.at(-1)).t.id); return !!s && s.x >= l.x - 1 && s.x + s.w <= l.x + l.w + 1 })() } }

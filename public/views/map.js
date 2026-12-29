@@ -388,6 +388,7 @@ function open(root, x) {
         elements.set(key, node)
         world.append(node)
       }
+      if (path) { const h = x.b?.team?.findLast(h => h.files?.includes(path)); if (h) node.dataset.flow = h.id; else delete node.dataset.flow }
       if (reset || !node.style.left) {
         node.style.left = n.x + 'px'
         node.style.top = n.y + 'px'

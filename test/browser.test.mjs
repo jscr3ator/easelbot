@@ -19,6 +19,13 @@ test('the agent can open its own work by name, and it is not kept as a website',
   const c = new AgentBrowser({ ownPorts: () => [port(own)], ownURL: () => c.url, send() {}, onPage: async p => { pages.push(p) } }), n = pages.length
   try { await assert.rejects(c.run(() => c.open('preview')), /no preview yet/); c.url = `http://127.0.0.1:${port(own)}/`; assert.match(await c.run(() => c.open('preview')), /Hello/); assert.equal(pages.length, n) } finally { await c.close() }
 })
+test('when an agent is done, its own page is kept as it stands then', async () => {
+  const c = new AgentBrowser({ ownPorts: () => [port(own)], send() {}, onPage: async p => { pages.push(p) } }), at = `http://127.0.0.1:${port(own)}`
+  try {
+    assert.equal(await c.again(), false, 'nothing is open yet'); await c.open(at + '/'); let n = pages.length; assert.equal(await c.again(), false, 'the start page has its own picture'); assert.equal(pages.length, n)
+    await c.open(at + '/diner.html'); n = pages.length; assert.equal(await c.again(), true); assert.equal(pages.length, n + 1); assert.equal(pages.at(-1).url, at + '/diner.html')
+  } finally { await c.close() }
+})
 test('only web addresses open', async () => { for (const u of ['file:///etc/passwd', 'chrome://version', 'javascript:alert(1)', 'data:text/html,x', 'http://me:pw@example.com']) await assert.rejects(b.run(() => b.open(u)), undefined, u) })
 test('typing works, passwords are refused, and page text can not break out of its box', async () => {
   const t = await b.run(() => b.open(`http://127.0.0.1:${port(own)}/`)); assert.equal(t.split('</page>').length, 2)

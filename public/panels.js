@@ -8,7 +8,14 @@ export function scale(values, n = 4) {
   let lo = Math.min(0, ...values), hi = Math.max(0, ...values); if (lo === hi) hi = 1; const raw = (hi - lo) / n, p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].find(m => m * p >= raw * .999) * p
   lo = Math.floor(lo / step + 1e-9) * step; hi = Math.ceil(hi / step - 1e-9) * step; return { lo, hi, ticks: Array.from({ length: Math.round((hi - lo) / step) + 1 }, (_, i) => +(lo + i * step).toPrecision(12)) }
 }
+/** A few things with real names: bars that lie down, so every name and number can be read. */
+function lying(p) {
+  const W = 428, R = 46, top = Math.max(...p.values, 0) || 1, g = S('svg', { viewBox: `0 0 ${W} ${p.values.length * R - 6}`, role: 'img', 'aria-label': p.labels.map((l, i) => `${l}: ${show(p.values[i])}${p.unit ? ' ' + p.unit : ''}`).join(', ') })
+  p.values.forEach((v, i) => { const y = i * R, bar = S('rect', { class: 'bar grow', x: 0, y: y + 21, width: Math.max(3, W * v / top), height: 14, rx: 5 }); bar.style.animationDelay = i * 90 + 'ms'; const l = p.labels[i]
+    g.append(S('text', { x: 0, y: y + 13, class: 'name' }, l.length > 44 ? l.slice(0, 43) + '…' : l), S('text', { x: W, y: y + 13, 'text-anchor': 'end', class: 'num' }, show(v) + (p.unit ? ' ' + p.unit : '')), S('rect', { class: 'rail', x: 0, y: y + 21, width: W, height: 14, rx: 5 }), bar) }); return [g]
+}
 export function chart(p) {
+  if (p.style !== 'line' && p.values.length < 9 && p.values.every(v => v >= 0) && p.labels.some(l => l.length > 9)) return lying(p)
   const W = 428, H = 220, L = 44, B = 26, T = 12, n = p.values.length, { lo, hi, ticks } = scale(p.values), y = v => T + (H - T - B) * (hi - v) / (hi - lo), slot = (W - L - 6) / n, x = i => L + slot * (i + .5), every = Math.ceil(n / 7), g = S('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': p.labels.map((l, i) => `${l}: ${show(p.values[i])}`).join(', ') })
   for (const t of ticks) { g.append(S('line', { x1: L, x2: W, y1: y(t), y2: y(t), class: t === 0 ? 'zero' : 'grid' }), S('text', { x: L - 8, y: y(t) + 4, 'text-anchor': 'end' }, show(t))) }
   p.labels.forEach((l, i) => { if (i % every === 0) g.append(S('text', { x: x(i), y: H - 6, 'text-anchor': 'middle' }, l.length > 9 && n > 4 ? l.slice(0, 8) + '…' : l.slice(0, 16))) })

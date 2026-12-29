@@ -71,7 +71,7 @@ export function visual(content = [], structured) {
 /** What was asked of the app, as short pairs. */
 export const inputs = (i = {}) => Object.entries(i).filter(([k, v]) => !dull.test(k) && value(v) !== '' && !(typeof v === 'string' && v.length > 400)).slice(0, 5).map(([k, v]) => [label(k), cap(value(v), 90)])
 /** "list_orders" on "clay-shop" reads as "List orders". */
-export const action = (tool, app = '') => { const w = label(tool), a = label(app).split(' ')[0]; const cut = a.length > 2 && w.toLowerCase().startsWith(a.toLowerCase() + ' ') ? w.slice(a.length + 1) : w; return cap(cut.charAt(0).toUpperCase() + cut.slice(1), 60) }
+export const action = (tool, app = '') => { const w = label(tool), a = label(app).split(' ')[0]; const cut = a.length > 2 && w.toLowerCase().startsWith(a.toLowerCase() + ' ') ? w.slice(a.length + 1) : w; const end = a.length > 2 && cut.toLowerCase().endsWith(' ' + a.toLowerCase()) ? cut.slice(0, -a.length - 1) : cut; return cap(end.charAt(0).toUpperCase() + end.slice(1), 60).replace(/\bgit hub\b/gi, 'GitHub') }
 /** One call that OpenCode wrote as code: which app and tool it was for. */
 export const inCode = code => {
   const t = String(code || ''), m = [...t.matchAll(/tools(?:\[\s*["'`]([\w.-]+)["'`]\s*\]|\.(\w+))(?:(?:\[\s*["'`]([\w.-]+)["'`]\s*\]|\.(\w+)))?\s*\(/g)].at(-1); if (!m) return

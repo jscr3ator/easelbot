@@ -252,7 +252,7 @@ test('rapid switches mount only the last requested view and Escape returns to it
       document.body.append(e)
     }
     const store = {}
-    const host = makeViews({$,store,cur:()=>main,boards,ways:()=>({chatting:()=>false}),
+    const host = window.host = makeViews({$,store,cur:()=>main,boards,ways:()=>({chatting:()=>false}),
       draw:()=>host.sync(),closePop(){},toast(message){throw Error(message)}})
     await Promise.all(['board','office','canvas','story','board'].map(id=>{
       store.viewOne = id
@@ -264,5 +264,9 @@ test('rapid switches mount only the last requested view and Escape returns to it
   assert.deepEqual(result,['vw vw-board',1])
   await page.keyboard.press('Escape')
   assert.equal(await page.evaluate(()=>document.activeElement.id),'look-one')
-  assert.equal(await page.locator('.vw').count(),0)
+  await page.waitForFunction(()=>!document.querySelector('.vw')) // it glides there, so it is gone a moment later
+  // Pressed faster than it moves: the last one wins, and nothing keeps a name from the way there.
+  await page.evaluate(()=>{for(const id of ['office','story','board'])host.go(id)})
+  await page.waitForTimeout(1200)
+  assert.deepEqual(await page.evaluate(()=>[document.querySelectorAll('.vw').length,document.querySelector('.vw').className,[...document.querySelectorAll('*')].filter(n=>n.style.viewTransitionName).length]),[1,'vw vw-board',0])
 })

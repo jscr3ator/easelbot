@@ -70,7 +70,7 @@ function card(go) {
       bar.hidden = t.progress == null
       bar.value = t.progress ?? 0
     }
-    last = t
+    node.dataset.flow = t.id; picture.dataset.flowPic = ''; last = t
   } }
 }
 

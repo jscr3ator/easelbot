@@ -7,6 +7,10 @@ const local = c => c.kind === 'page' && !isSite(c), last = b => b?.turns?.at(-1)
 export const doingOf = c => !c ? 'think' : c.kind === 'web' || (c.kind === 'page' && isSite(c)) ? 'research' : c.kind === 'file' ? 'write' : local(c) ? 'check' : c.kind === 'run' ? 'run' : c.kind === 'tool' || c.kind === 'helper' ? 'tool' : 'read'
 export const doings = { think: 'Thinking', research: 'Looking things up', read: 'Reading', write: 'Making', run: 'Trying it out', check: 'Checking how it looks', tool: 'Using an app', ask: 'Waiting for you', rest: 'Paused', done: 'Finished', stuck: 'Needs a hand' }
 export const shotOf = b => { const f = b?.frames?.at(-1); return f ? f.shot || f.id : null }
+/** A page this agent made next to the start page, as it looked when it last opened it. The start page is on the canvas already. */
+export const ownPage = b => (b?.turns || []).flatMap(t => t.undone ? [] : t.trail || []).findLast(c => { if (!local(c) || !c.shot) return false; try { return !/^\/(index\.html?)?$/.test(new URL(c.url).pathname) } catch { return false } })
+/** The newest picture of what an agent makes: its own page, unless the start page changed after it. */
+export const madeOf = b => { const p = ownPage(b), f = b?.frames?.at(-1); return p && (!f || p.at > f.at || !f.files?.length) ? p.shot : shotOf(b) }
 /** What to show when there is no picture: what the program printed, or else the document it wrote. Never program code: most people here do not read that. */
 export const sheetIn = (c, dir) => { const ran = c?.kind === 'run' && (c.screen || c.tried || /^Tried out/.test(tell(c, dir)?.say || '')), t = ran ? Array.isArray(c.screen) && c.screen.length ? c.screen.map(l => typeof l === 'string' ? l : (l || []).map?.(x => x.text ?? x.t ?? x[0] ?? '').join('') ?? '').join('\n') : c.out : c?.kind === 'file' && c.op !== 'read' && /\.(md|txt|csv)$/i.test(c.path || '') ? c.text : ''; const s = typeof t === 'string' ? t.replace(/\u001b\[[\d;?]*[a-zA-Z]/g, '').trim() : ''; return s && s !== '(nothing)' ? { ran, text: s.slice(0, 1600), name: ran ? 'What it prints' : String(c.path || '').split('/').pop() } : null }
 export function sheetOf(b) { let file = null; for (const t of turnsOf(b).toReversed()) for (const c of (t.trail || []).toReversed()) { const s = c.state !== 'failed' && sheetIn(c, b.dir); if (s?.ran) return s; file ??= s || null } return file }
@@ -19,11 +23,28 @@ const brief = t => { t = neat(t).replace(/\s+/g, ' ').trim(); return t.length <=
 const stateOf = (b, h) => h && h.state === 'mix' ? 'work' : h && ['clash', 'failed', 'stopped'].includes(h.state) ? 'stuck' : h && ['in', 'out', 'same', 'left'].includes(h.state) ? 'done' : b?.asks?.length ? 'ask' : b?.status === 'working' || h?.state === 'start' || h?.state === 'join' ? 'work'  : b?.status === 'failed' ? 'stuck' : b?.status === 'stopped' ? 'rest' : b?.turns?.length ? 'done' : 'rest'
 function agent(b, name, h, main) {
   const t = last(b), live = b?.live, trail = (b?.turns || []).flatMap(t => t.trail || []), step = live && live.line !== 'Thinking it through' && live.steps?.at(-1)?.card, card = step && trail.find(c => c.id === step), state = stateOf(b, h)
-  return { id: h?.id || b.id, board: b?.id || null, main: main?.id || b.id, name, lead: !h, state, doing: state === 'ask' ? 'ask' : state === 'stuck' ? 'stuck' : state === 'work' ? doingOf(card) : state, line: neat(state === 'ask' ? b.asks[0]?.title || 'It has a question for you' : h && h.state === 'join' ? 'Putting its part in the project' : live?.line || (h?.state === 'in' ? 'Its part is in the project' : h?.why) || doings[state] || ''), shot: (card && picsOf(card).at(-1)?.shot) || shotOf(b), result: shotOf(b), parts: ((t && wayOf(t)) || []).map(p => state === 'done' ? { ...p, state: 'done' } : p), task: h?.task || t?.text || '', started: live?.started || h?.at || t?.at || null, ended: h?.when || (b?.status !== 'working' && t?.took ? t.at + t.took : null), model: b?.model?.id || '', ai: (state === 'work' && t?.ai) || h?.ai || names.of(b?.model) || t?.ai || '', helper: h || null }
+  return { id: h?.id || b.id, board: b?.id || null, main: main?.id || b.id, name, lead: !h, state, doing: state === 'ask' ? 'ask' : state === 'stuck' ? 'stuck' : state === 'work' ? doingOf(card) : state, line: neat(state === 'ask' ? b.asks[0]?.title || 'It has a question for you' : h && h.state === 'join' ? 'Putting its part in the project' : live?.line || (h?.state === 'in' ? 'Its part is in the project' : h?.why) || doings[state] || ''), shot: (card && picsOf(card).at(-1)?.shot) || (h ? madeOf(b) : shotOf(b)), result: h ? madeOf(b) : shotOf(b), parts: ((t && wayOf(t)) || []).map(p => state === 'done' ? { ...p, state: 'done' } : p), task: h?.task || t?.text || '', started: live?.started || h?.at || t?.at || null, ended: h?.when || (b?.status !== 'working' && t?.took ? t.at + t.took : null), model: b?.model?.id || '', ai: (state === 'work' && t?.ai) || h?.ai || names.of(b?.model) || t?.ai || '', helper: h || null }
 }
 /** Everyone who works on this canvas: the main agent first, then the ones beside it. `boards` is the Map with all canvases. */
 export function agentsOf(b, boards) {
   const from = turnsOf(b).findLast(t => t.by?.id !== 'easelbot')?.at || 0; return [agent(b, (b.team || []).length ? 'Main agent' : b.title, null, b), ...(b.team || []).filter(h => h.state !== 'left' && (h.at >= from || (h.when || 0) >= from || ['start', 'run', 'join', 'mix', 'clash', 'failed', 'stopped'].includes(h.state))).map(h => agent(boards.get(h.board), h.name, h, b))]
+}
+const bare = l => l.replace(/^[\s#>*•-]+|[*`]+/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').trim(), short = (l, n = 90) => l.length > n ? l.slice(0, n - 1) + '…' : l
+/** The first few things an app sent back, short enough for a small card. */
+export function gotOf(c) {
+  const v = c.view || [], links = v.find(p => p.is === 'links')?.items, doc = v.find(p => p.is === 'doc')?.text || (v.length ? '' : c.out) || ''
+  if (c.state !== 'ok') return []; if (links?.length) return links.slice(0, 5).map(l => short(bare(l.title || l.url || '')))
+  const found = [...doc.matchAll(/^Repository: (.+)$/gm)].map(m => m[1]); if (found.length) return [...new Set(found)].slice(0, 5)
+  return doc.split('\n').filter(l => !/^\s*(```|---+|(Source|URL|License|Path):|https?:)/.test(l)).map(bare).filter(l => l.length > 2).slice(0, 5).map(l => short(l))
+}
+/** One step as a small card on the canvas: which tool, what it asked, what came back. */
+export function stepOf(m) {
+  const c = m.card, base = { id: m.id, title: m.title, state: c.state, ask: '', got: [] }
+  if (c.kind === 'tool' && c.appName) return { ...base, app: c.appName, title: c.act, ask: short([...(c.ask || [])].filter(([k]) => /quer|question|search|topic|prompt|text/i.test(k)).map(a => a[1])[0] || c.ask?.at(-1)?.[1] || ''), got: gotOf(c) }
+  if (c.kind === 'run') return { ...base, sort: 'Terminal', icon: 'term', code: true, ask: short((c.command || '').split('\n').at(-1), 80), got: c.state === 'busy' ? [] : (c.out || '').split('\n').map(l => l.trim()).filter(l => l && !/^(npm notice|Shell cwd|\(Bash completed)/.test(l)).slice(-5).map(l => short(l, 80)) }
+  if (c.kind === 'file') return { ...base, sort: 'Files', icon: 'file', ask: (c.path || '').split(/[\\/]/).pop(), got: (c.text || '').split('\n').map(bare).filter(Boolean).slice(c.state === 'busy' ? -5 : 0).slice(0, 5).map(l => short(l)) }
+  if (doingOf(c) === 'research') return { ...base, sort: 'Web', icon: 'globe', ask: short(c.query || c.url || '') }
+  return { ...base, sort: 'Steps', icon: 'model' }
 }
 /** Everything that happened, oldest first: what you asked, each step in plain words, each picture and each answer. */
 export function momentsOf(b, boards, { helpers = true } = {}) {

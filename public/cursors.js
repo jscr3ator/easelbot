@@ -2,6 +2,8 @@
 import { el, icon } from './kit.js'
 import { lookOf, parts, tones } from './face.js'
 import { HEAD } from './layout.js'
+import { logo } from './logos.js'
+import { known } from './apps.js'
 const ns = 'http://www.w3.org/2000/svg', clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 export const toneOf = who => tones[parts(lookOf(who)).tone]
 const DROP = 'M1 1C12 1.500 25 6 25 15.500A9.700 9.700 0 0 1 15.500 25C6 25 1.500 12 1 1Z', SHINE = 'M4.500 4.300C12 5.500 21.500 8.500 21.800 14.500C17 9.500 10 8 4.500 4.300Z', calm = globalThis.matchMedia?.('(prefers-reduced-motion:reduce)') || { matches: false }
@@ -30,15 +32,28 @@ export function partNode(old, p, open) {
   if (!old) n.addEventListener('pointerdown', e => { if (e.button === 0 && !n.disabled) e.stopPropagation() })
   const [b, ai, line] = n.firstChild.children, pic = n.lastChild, src = p.shot && `/shots/${p.shot}.png`, img = pic.querySelector('img')
   n.style.setProperty('--agent', p.color); n.style.width = p.w + 'px'; n.style.height = p.h + 'px'
-  b.textContent = p.name; line.textContent = p.line; line.title = p.line; ai.hidden = !p.ai; ai.title = p.ai ? `Runs on ${p.ai}` : ''; ai.lastChild.textContent = p.ai || ''
+  n.dataset.flow = p.id; pic.dataset.flowPic = ''; b.textContent = p.name; line.textContent = p.line; line.title = p.line; ai.hidden = !p.ai; ai.title = p.ai ? `Runs on ${p.ai}` : ''; ai.lastChild.textContent = p.ai || ''
   if (n.old !== undefined && n.old !== p.shot) n.old = undefined // it made something newer than the page it had open
-  if (!src) { if (!img) pic.replaceChildren(p.steps.length ? el('span', { class: 'part-s' }, p.steps.map(t => el('span', {}, t))) : el('span', { class: 'part-b' }, el('i'), el('i'), el('i'))) } else if (n.old === undefined) paint(n, src)
+  if (!src) { if (!img || !p.web) { n.want = n.old = undefined; stepsNode(n, pic, p.steps) } } else if (n.old === undefined) paint(n, src)
   n.disabled = !open; n.onclick = open; n.title = open ? `See what “${p.name}” is doing` : ''; return n
+}
+
+/** Before there is a picture: the tool it uses this second, what it asked and what came back, with everything it used so far underneath. */
+function stepsNode(n, box, steps) {
+  const s = JSON.stringify(steps); if (n.did === s) return; n.did = s
+  if (!steps.length) return box.replaceChildren(el('span', { class: 'part-b' }, el('i'), el('i'), el('i')))
+  const x = steps.at(-1), used = new Map(), face = x => x.app ? logo(known(x.app) || { name: x.app }) : el('span', { class: 'logo web', 'aria-hidden': 'true' }, icon(x.icon)), fresh = n.hot !== x.id; n.hot = x.id
+  for (const y of steps) { const k = y.app || y.sort, u = used.get(k); u ? u.n++ : used.set(k, { y, k, n: 1 }) }
+  box.replaceChildren(el('span', { class: 'part-s' },
+    el('span', { class: `hot ${x.state}${fresh ? ' new' : ''}` }, el('span', { class: 'hot-h' }, face(x), el('span', { class: 'tx' }, el('b', {}, x.app || x.sort), el('small', {}, x.title)), x.state === 'busy' ? el('span', { class: 'spin' }) : x.state === 'ok' && icon('check')),
+      x.ask && el('span', { class: 'hot-q' + (x.code ? ' mono' : '') }, x.ask), x.got.length ? el('span', { class: 'hot-a' + (x.code ? ' mono' : '') }, x.got.slice(0, 4).map(l => el('span', {}, l))) : x.state === 'busy' && el('span', { class: 'hot-w' }, el('i'), el('i'))),
+    el('span', { class: 'was' }, steps.slice(0, -1).filter(y => y.ask).slice(-3).reverse().map(y => el('span', {}, face(y), el('span', { class: y.code ? 'mono' : '' }, y.ask), y.state === 'ok' && icon('check')))),
+    el('span', { class: 'used' }, [...used.values()].slice(-4).map(u => el('span', {}, face(u.y), u.k, u.n > 1 && el('small', {}, u.n))))))
 }
 
 /** Puts a picture in a tile once it is ready, so there is never an empty moment. */
 function paint(n, src) {
-  if (n.want === src) return; n.want = src; const img = new Image(), box = n.lastChild; img.alt = ''; img.draggable = false; img.src = src
+  if (n.want === src) return; n.want = src; n.did = undefined; const img = new Image(), box = n.lastChild; img.alt = ''; img.draggable = false; img.src = src
   img.decode().then(() => { if (n.want !== src) return; box.classList.toggle('whole', img.naturalHeight > img.naturalWidth); // a phone page in a wide tile is shown whole, as it stands in the browser
     const old = [...box.children].find(x => !x.classList.contains('ripple')); old ? old.replaceWith(img) : box.prepend(img) }, () => {})
 }

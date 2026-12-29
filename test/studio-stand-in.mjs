@@ -94,7 +94,7 @@ export async function studio(t, { frame = false, size = [1440, 900], dark = fals
       views.sync()
     `)
     if (path === 'font.woff2') return res.end(read('../node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2'))
-    if ([...files, 'style.css', 'kit.js', 'views.js', 'views/all.js'].includes(path)) return res.end(read('../public/' + path))
+    if ([...files, 'style.css', 'kit.js', 'motion.js', 'views.js', 'views/all.js'].includes(path)) return res.end(read('../public/' + path))
     res.writeHead(404).end()
   })
   const page = await browser.newPage({ viewport: { width: size[0], height: size[1] }, colorScheme: dark ? 'dark' : 'light' })

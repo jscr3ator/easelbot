@@ -127,7 +127,7 @@ class Room {
       }
       const state = a.helper?.state
       p.agent = a
-      p.tag.dataset.target = a.board || a.id
+      p.tag.dataset.target = a.board || a.id; p.tag.dataset.flow = a.id
       p.name = a.actor.name
       let where = placeOf(a.doing), list = where === 'desk' ? null : this.L.spots[where]; const n = used[where] || 0; let spot = list?.[n]; if (!spot) { where = 'desk'; spot = this.made.seats[i] } else used[where] = n + 1; if (!spot) return; const key = where + (where === 'desk' ? i : n), joins = !fresh && state !== p.state && (state === 'join' || (state === 'in' && p.state !== 'join')); p.state = state
       if (p.key !== key || joins) { p.key = key; const by = joins ? [[this.L.spots.screen[1].x, this.L.spots.screen[1].z]] : []; p.carry = joins && !!a.result; p.go(spot, by) } if (this.pcs[i]) this.show(this.pcs[i], a.shot || a.result)

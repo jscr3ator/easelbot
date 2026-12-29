@@ -73,6 +73,8 @@ export class AgentBrowser {
     const elements = (await p.evaluate(readView).catch(() => [])).map(e => ({ ...e, x: e.x - Math.round(box?.x || 0), y: e.y - Math.round(box?.y || 0) }))
     await this.onPage({ url: p.url(), title: oneLine(await p.title(), 120) || new URL(p.url()).hostname, png, w: Math.round(box?.width || this.w), h: Math.round(box?.height || this.h), note: note && oneLine(note, 300), elements })
   }
+  /** The project's own page as it stands now, taken when an agent is done: the picture from when it opened may be older than its last change. */
+  again() { return this.run(async () => { const p = this.page; if (!p || p.isClosed() || !/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(p.url()) || /^\/(index\.html?)?$/.test(new URL(p.url()).pathname)) return false; await this.keep(); return true }) }
   /** Long pages come in pieces: the piece around the scroll position, or only the lines that match `find`. */
   async read(note = '', find = '', { offset, full } = {}) {
     const p = await this.page_()

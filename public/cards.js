@@ -7,7 +7,7 @@ import { wishes, fileName, gist, listed, neat, siteOf } from './plain.js'
 import { boardSize } from './layout.js'
 import { chart } from './panels.js'
 import { known } from './apps.js'
-import { logos } from './logos.js'
+import { logo } from './logos.js'
 const byExt = { js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascript', ts: 'typescript', tsx: 'typescript', html: 'xml', htm: 'xml', svg: 'xml', vue: 'xml', svelte: 'xml', css: 'css', scss: 'scss', less: 'less', json: 'json', md: 'markdown', py: 'python', rb: 'ruby', rs: 'rust', go: 'go', java: 'java', kt: 'kotlin', c: 'c', h: 'c', cpp: 'cpp', cs: 'csharp', php: 'php', sh: 'bash', zsh: 'bash', yml: 'yaml', yaml: 'yaml', toml: 'ini', ini: 'ini', sql: 'sql', swift: 'swift', lua: 'lua' }
 export function code(text, path = '', cls = '') {
   const lang = byExt[path.split('.').pop().toLowerCase()], pre = el('pre', { class: 'code ' + cls }), c = el('code')
@@ -34,11 +34,7 @@ export function askNode(r, { toggle, redo }) {
   return el('header', { class: 'turn' + (r.open ? '' : ' shut') + (t.undone ? ' undone' : '') }, fold(r.open, r.open ? 'Fold this section' : 'Open this section', toggle), !r.open && r.cover && pic(r.cover, 'mini'),
     el('button', { class: 'ask-t', title: t.text, ...press(toggle) }, (t.note || t.shell) && icon(t.shell ? 'term' : 'pencil'), el('b', {}, neat(t.text)), bits.length > 0 && el('small', {}, bits.join(', '))), t.undone && !t.gone && el('button', { class: 'btn', ...press(redo) }, 'Bring back'))
 }
-/** An app's own logo, or its first letter. */
-export function logo(a, cls = '') {
-  const d = logos[a.logo] || logos[String(a.name).toLowerCase()], n = el('span', { class: 'logo ' + cls + (a.logo === 'huggingface' ? ' dark' : ''), 'aria-hidden': 'true', style: a.tint ? { background: a.tint } : {} }); if (!d) { n.append((/^.$/.test(a.logo || '') ? a.logo : String(a.name).trim().charAt(0)).toUpperCase()); return n }
-  const v = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); v.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', d); p.setAttribute('fill', 'currentColor'); v.append(p); n.append(v); return n
-}
+export { logo }
 const out = (url, ...kids) => el('a', { href: url, target: '_blank', rel: 'noreferrer noopener', onpointerdown: e => e.stopPropagation() }, ...kids), more = n => n > 0 && el('p', { class: 'none' }, `And ${n} more`)
 const draw = {
   table: p => { const num = p.columns.map((_, c) => p.rows.every(r => /^[\s$€£¥]*-?[\d.,]*\s*%?$/.test(r[c] || ''))); return [el('table', {}, el('thead', {}, el('tr', {}, p.columns.map((c, i) => el('th', { class: num[i] ? 'num' : '' }, c)))), el('tbody', {}, p.rows.map((r, n) => el('tr', {}, p.columns.map((_, i) => el('td', { class: num[i] ? 'num' : '', title: r[i] || '' }, i === 0 && p.links?.[n] ? out(p.links[n], r[i] || 'Open') : tag(p.columns[i], r[i])))))))] },

@@ -5,7 +5,7 @@ import { ideasNode, inside, placeOf, show, draftNode, musing } from './cards.js'
 import { lineWith, matchOf } from './find.js'
 import { continueRequest, buildRequest, fixRequest, everyday, broke, isSite, levelName, madeFiles, picsOf, reasoning, research, story, tell, fileName, wayOf } from './plain.js'
 import { runs, isTest, mainOf } from './layout.js'
-import { momentsOf, names } from './now.js'
+import { momentsOf, names, ownPage, stepOf } from './now.js'
 import { kinds as panelKinds } from './panels.js'
 import { levels, makeSetup } from './setup.js'
 import { makeFirst } from './first.js'
@@ -18,7 +18,7 @@ import { makeChanges, patch as patchNode } from './changes.js'
 import { makeTerm } from './term.js'
 import { face as agentFace, makeCrew, many } from './crew.js'
 import { makePicker } from './pick.js'
-import { arrive, flip, ghost, glide, grow as unfold, pulse, rise, roll, soft, travel } from './motion.js'
+import { afterwards, arrive, arrived, flip, flow, ghost, glide, grow as unfold, pulse, rise, roll, soft, travel } from './motion.js'
 const $ = s => document.querySelector(s), store = localStorage
 for (const s of document.querySelectorAll('[data-i]')) s.replaceWith(icon(s.dataset.i))
 for (const [id, i] of Object.entries({ 'side-close': 'x', back: 'back', 'view-x': 'x', more: 'more', 'z-out': 'minus', 'z-in': 'plus', send: 'send', plus: 'plus', attach: 'clip', 'in-folder': 'folder', 't-undo': 'undo', 't-redo': 'redo', 't-more': 'more', 'home-menu': 'menu' })) $('#' + id).append(icon(i))
@@ -86,15 +86,17 @@ const canvas = makeCanvas({
   stage: $('#stage'), world: $('#world'), onOpen: s => openStep(s), onZoom: k => $('#z-fit').textContent = Math.round(k * 100) + '%',
   onRun: path => play(path), onMove: f => quiet(act('PATCH', `/boards/${active}/frames/${f.id}`, { x: f.x, y: f.y })),
   onLook: (pics, i, title) => gallery(pics, i, title), onUndo: undo, onFile: path => viewFile(path), load: path => api('GET', `/boards/${active}/file?path=${encodeURIComponent(path)}`),
-  /** The helpers at work on this canvas, each with a colour of its own and its newest picture: the page open in its browser, else what it made, else its steps so far. */
+  /** The helpers on this canvas, each with a colour of its own and its newest picture: the page open in its browser, else what it made, else its steps so far. Who is done stays until the last one is, and after that as long as it made a page of its own, until a later request makes something new, so everything can be seen side by side. */
   helpers(b) {
     if (b.helps) return []; const colors = colorsOf(b)
-    return (b.team || []).filter(isBusy).map(h => {
-      const c = boards.get(h.board), web = h.state === 'run' && c?.live?.at === 'browser', f = c && cover(c), page = web && c.turns.at(-1)?.trail?.findLast(x => x.kind === 'page' && x.shot), pic = page && page.at > (f?.at || 0) ? page : f
-      return { id: h.id, name: h.name, who: h.who, board: h.board, color: colors.get(h.id), web, view: c?.view || f?.view || 'desktop', shot: pic ? pic.shot || pic.id : null, steps: pic || !c ? [] : momentsOf(c, boards, { helpers: false }).filter(m => m.kind !== 'ask' && m.title).slice(-5).map(m => m.title), line: lineOf(h, c), ai: aiOf(h, c) }
+    const team = b.team || [], since = b.turns.filter(t => !t.undone).findLast(t => t.by?.id !== 'easelbot' && (team.some(h => h.turn === t.id) || b.frames.some(f => f.turn === t.id)))?.id, going = team.some(isBusy)
+    return team.filter(h => isBusy(h) || (h.batch && h.turn === since && h.state === 'in' && (going || ownPage(boards.get(h.board))))).map(h => {
+      const c = boards.get(h.board), web = h.state === 'run' && c?.live?.at === 'browser', f = c && cover(c), own = c && ownPage(c), page = web ? c.turns.at(-1)?.trail?.findLast(x => x.kind === 'page' && x.shot) : own && (own.at > (f?.at || 0) || !f?.files?.length) ? own : null, pic = page && (page === own || page.at > (f?.at || 0)) ? page : f
+      const steps = c ? momentsOf(c, boards, { helpers: false }).filter(m => m.card && m.title).slice(-30) : [], last = steps.at(-1), tool = last && !web && !own && ['tool', 'run'].includes(last.card.kind) && last.at > (pic?.at || 0) // the tool it uses now says more than a picture from before
+      return { id: h.id, name: h.name, who: h.who, board: h.board, color: colors.get(h.id), web, done: !isBusy(h), view: c?.view || f?.view || 'desktop', shot: pic && !tool ? pic.shot || pic.id : null, steps: pic && !tool ? [] : steps.map(stepOf), line: lineOf(h, c), ai: aiOf(h, c) }
     })
   },
-  onPart: id => select(id), canPart: p => me.role === 'own' && !!p?.board && boards.has(p.board),
+  onPart: (id, node) => goTo(id, node), canPart: p => me.role === 'own' && !!p?.board && boards.has(p.board),
   onItem(iid, p) {
     if (watches() || (me.role === 'comment' && !p?.say && p?.done === undefined)) return; const at = `/boards/${active}/items/${iid}`; if (!p) return quiet(act('DELETE', at)); if (!p.use) return quiet(act('PATCH', at, p))
     if (p.shot) give({ shot: p.shot, name: p.name }); else if (p.text.trim()) { text.value = [text.value.trim(), p.text.trim()].filter(Boolean).join('\n'); wrote() } text.focus()
@@ -203,7 +205,7 @@ const kept = b => { const gone = new Set(b.turns.filter(t => t.undone).map(t => 
 const hitLabel = { asked: 'You asked', answered: 'It answered', note: 'Your note' }
 function tile(b, m) {
   const f = cover(b), ran = f ? [] : b.turns.flatMap(t => t.undone ? [] : t.trail || []).filter(c => c.kind === 'run' && c.out?.trim() && c.state === 'ok' && /\.\w+/.test(c.command)), out = (ran.findLast(c => !broke(c)) || ran.at(-1))?.out.replace(/^…\n[^\n]*\n+/, '').slice(0, 700), hot = b.asks.length || b.status === 'working' || unread(b)
-  const e = el('article', { 'data-key': b.id, class: 'tile' + (b.asks.length ? ' ask' : hot ? ' busy' : ''), draggable: true }, el('button', { class: 'cover', onclick: e => select(b.id, e.currentTarget), 'aria-label': `Open ${b.title}` }, f ? el('img', { src: `/shots/${f.shot || f.id}.png`, alt: '', draggable: false }) : out ? el('pre', { class: 'code term' }, out) : el('p', {}, b.turns[0]?.text || '')),
+  const e = el('article', { 'data-key': b.id, class: 'tile' + (b.asks.length ? ' ask' : hot ? ' busy' : ''), draggable: true }, el('button', { class: 'cover', onclick: e => goTo(b.id, e.currentTarget), 'aria-label': `Open ${b.title}` }, f ? el('img', { src: `/shots/${f.shot || f.id}.png`, alt: '', draggable: false }) : out ? el('pre', { class: 'code term' }, out) : el('p', {}, b.turns[0]?.text || '')),
     el('div', { class: 'under' }, el('button', { onclick: () => select(b.id), tabIndex: -1 }, el('b', {}, b.title), el('small', {}, status(b) + (b.folder && tab === 'all' ? `, in ${folders.find(f => f.id === b.folder)?.name || ''}` : ''))), b.pinned ? icon('pin') : '', el('button', { class: 'ic', 'aria-label': `Options for ${b.title}`, onclick: ev => menu(ev.currentTarget, b) }, icon('more'))),
     m?.where && el('p', { class: 'hit' }, el('i', {}, hitLabel[m.where]), m.before, el('mark', {}, m.match), m.after))
   e.addEventListener('dragstart', ev => { ev.dataTransfer.setData('text/plain', b.id); ev.dataTransfer.effectAllowed = 'move' }); return e
@@ -353,7 +355,7 @@ function findOnCanvas() {
 /* ---------- elements panel ---------- */
 /** The list of chats is there from the start, the list of things on a canvas only when you ask for it. */
 const sideKey = () => store.way === 'chat' ? 'side' : 'things', showSide = (v, keep) => { document.body.classList.toggle('noside', !v); if (keep && innerWidth > 760) store[sideKey()] = v ? '1' : '0' }, sideAsKept = () => showSide(innerWidth > 760 && (store.way === 'chat' ? store.side !== '0' : store.things === '1'))
-$('#side-close').onclick = () => showSide(false, true); sideAsKept(); $('#back').onclick = () => select(cur()?.helps || null)
+$('#side-close').onclick = () => showSide(false, true); sideAsKept(); $('#back').onclick = () => goTo(cur()?.helps || null)
 let pane = 'things', sideSig = '', openDirs = new Set(), fileTimer
 for (const t of document.querySelectorAll('[data-pane]')) t.onclick = () => { pane = t.dataset.pane; sideSig = ''; side() }
 const jump = id => { if (innerWidth <= 760) showSide(false); canvas.focus(id) }
@@ -650,7 +652,7 @@ function offers() {
   const b = cur(), box = $('#offers'), l = (b?.offers || []).filter(o => o.state === 'open' || o.state === 'busy' || (o.state === 'done' && o.board && boards.has(o.board))).slice(-2), wait = (b?.turns || []).filter(t => t.own?.state === 'wait' && !t.gone).slice(-2); box.hidden = !l.length && !wait.length; const sig = JSON.stringify([b?.id, l, wait.map(t => t.id), b?.status === 'working']); if (sig === offerSig) return; offerSig = sig
   const say = (o, yes) => act('POST', `/boards/${b.id}/offers/${o.id}`, { yes }), places = { apps: 'apps', accounts: 'accounts', 'know-how': 'know', schedule: 'times', safety: 'safety', usage: 'usage', preferences: 'prefs' }
   const go = async (o, e) => {
-    if (o.board) { quiet(say(o, false)); return select(o.board) } if (o.what === 'open') { if (!o.app) quiet(say(o, false)); return o.form ? setup.fill(o.form) : o.app ? setup.app(o.app) : o.place === 'changes' ? changes.show() : o.place === 'terminal' ? play(null) : o.place.startsWith('view ') ? looks.go(o.place.slice(5)) : setup.show(places[o.place]) }
+    if (o.board) { quiet(say(o, false)); return goTo(o.board, e.currentTarget.closest('.offer')) } if (o.what === 'open') { if (!o.app) quiet(say(o, false)); return o.form ? setup.fill(o.form) : o.app ? setup.app(o.app) : o.place === 'changes' ? changes.show() : o.place === 'terminal' ? play(null) : o.place.startsWith('view ') ? looks.go(o.place.slice(5)) : setup.show(places[o.place]) }
     e.currentTarget.disabled = true; try { await say(o, true) } catch { offerSig = ''; return offers() } if (o.what === 'app') return setup.app(o.title.replace(/^(Connect|Add) /, '')); toast({ know: 'Saved. It is under Setup, Know-how.', schedule: 'Scheduled. It is under Setup, Schedule.', button: 'Added. It is in the menu, under My buttons.', canvas: 'Started.' }[o.what])
   }
   const settle = async (t, yes, e) => { e.currentTarget.disabled = true; try { await act('POST', `/boards/${b.id}/mate/${t.id}`, { yes }); toast(yes ? 'It is in your project now.' : 'Left out. Nothing was changed.') } catch { offerSig = ''; offers() } }, count = t => `${t.files.length} ${t.files.length === 1 ? 'file' : 'files'}`
@@ -698,7 +700,14 @@ const neat1 = t => String(t || '').split('\n')[0]
 
 /* ---------- everything together ---------- */
 async function openProject(id) { if (!boards.has(id)) await load(); select(id) }
+/** Opens a canvas out of the thing that was pressed, and closes it back into its place: one movement, never a cut. */
+function goTo(id, from) {
+  const was = active, place = id => id ? from?.isConnected && active === was ? from : null : null, tile = id => [...document.querySelectorAll('#tiles [data-key]')].find(n => n.dataset.key === id)?.querySelector('.cover')
+  const inside = () => [['open', $('#stage')], ['top', $('#top')], ['above', $('#above')], ['tools', $('#tools')], ['zoom', $('#zoom')]], back = !id
+  return flow(() => [...(active !== was ? active ? inside() : [['open', tile(was)]] : back ? inside() : [['open', place(id)], ...(was ? inside().slice(1) : [])]), ['composer', $('#composer')]], () => select(id, from))
+}
 function select(id, from) {
+  if (afterwards(draw)) arrived()
   const box = $('#composer').getBoundingClientRect(), was = active, r = from?.getBoundingClientRect(); if (r) ghost(from, [{ transform: 'none', opacity: 1 }, { opacity: 1, offset: .45 }, { transform: `translate(${innerWidth / 2 - r.left - r.width / 2}px,${innerHeight * .42 - r.top - r.height / 2}px) scale(${Math.min(2.4, innerWidth * .6 / r.width)})`, opacity: 0 }], { time: { duration: 480, easing: soft } })
   if (cur()) seenAt[active] = Date.now(); drafts[active || ''] = text.value; if (was !== id) { look = null; goalOn = false; aimed = null; apart = false; apartModel = null; liveOpen = false } active = id && boards.has(id) ? id : null; store.active = active || ''; if (active) seenAt[active] = Date.now(); store.seen = JSON.stringify(seenAt)
   sessionStorage.at = active || ''; past = -1; text.value = drafts[active || ''] || ''; if (innerWidth <= 760) showSide(false); closePop(); shutView(); $(active ? '#dock' : '#slot').append($('#composer')); sideSig = homeSig = ''; company = false; people.moved(); watch(active); tool('draw'); full = false; draw(); chips(); grow(text); if (!active) text.focus(); if (was !== active && (!was || !active)) { travel($('#composer'), box); if (active) rise($('#world').parentNode, 0, 360) } if (!active && was) arrive($('#tiles').children)
@@ -706,6 +715,7 @@ function select(id, from) {
 /** The bar with ideas can appear after the canvas was lined up. Then it lines up once more, so nothing is hidden under it. */
 let dockH = 0, looks = null, ways = null
 function draw() {
+  if (afterwards(draw)) return
   const b = cur(); document.body.classList.toggle('empty', !b); canvas.render(b)
   if (isGuest()) {
     const readOnly = me.role !== 'ask'

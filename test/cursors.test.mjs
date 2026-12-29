@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { HEAD, place, plan } from '../public/layout.js'
 import { onPic } from '../public/cursors.js'
+import { madeOf, ownPage } from '../public/now.js'
 import { Boards } from '../server/boards.mjs'
 
 const board = (extra = {}) => ({
@@ -87,4 +88,13 @@ test('a canvas without a main canvas forwards nothing', t => {
   w.send({ type: 'cursor', do: 'move', x: 10, y: 20 }); w.send({ type: 'where', url: 'https://example.com/a' }); w.send({ type: 'cast', data: 'x' })
   assert.ok(got.every(e => e.type !== 'peer')); assert.deepEqual(elsewhere, [])
   assert.deepEqual(got.map(e => e.type), ['cursor', 'where', 'cast'])
+})
+
+test('an agent that made a page of its own is shown with that page', () => {
+  const page = (url, at, more = {}) => ({ kind: 'page', shot: 's' + at, url, at, ...more }), b = (trail, frame = {}) => ({ frames: [{ id: 'f', shot: 'start', at: 5, files: [], ...frame }], turns: [{ id: 't', trail }] })
+  assert.equal(madeOf(b([page('http://127.0.0.1:4000/', 9), page('http://127.0.0.1:4000/index.html?v=2', 10)])), 'start', 'the start page is on the canvas already')
+  assert.equal(madeOf(b([page('http://127.0.0.1:4000/diner.html?v=2', 9), page('https://example.com/a', 10)])), 's9', 'its own page, not a website it looked at')
+  assert.equal(madeOf(b([page('http://127.0.0.1:4000/diner.html', 3)])), 's3', 'a later picture of an untouched start page does not hide it')
+  assert.equal(madeOf(b([page('http://127.0.0.1:4000/diner.html', 3)], { files: ['index.html'] })), 'start', 'but one it changed does')
+  assert.equal(ownPage({ turns: [{ undone: true, trail: [page('http://127.0.0.1:4000/diner.html', 3)] }] }), undefined); assert.equal(ownPage(undefined), undefined)
 })

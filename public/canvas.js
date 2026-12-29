@@ -188,7 +188,7 @@ export function makeCanvas({ stage, world, onOpen, onNote, onMove, onDev, onZoom
       for (const f of r.frames) { const i = b.frames.indexOf(f), isNew = redrawn.includes(f), z = r.sizes.get(f.id); if (isNew) shown.set(f.shot || f.id, performance.now()); add(f.id, [{ ...f, x: 0, y: 0 }, i === b.frames.length - 1, b.notes.filter(n => n.frame === f.id), z.shut, usable(f), used(f) && using.n], () => frameNode(f, i, isNew, z)) }
       for (const c of r.apps) add(c.key, [c.state, c.open, c.w, c.view, c.seen, c.took, c.out, c.sites, c.asks], () => appNode(c, { toggle: () => toggle(c.key, c.open), look: i => onLook(c.seen, i, c.appName), more: () => onOpen(story([board.turns.flatMap(t => t.trail || []).find(x => x.id === c.id) || c], b.dir)[0]) }))
       if (r.web) { if (web.node.parentNode !== world) world.append(web.node); use.set('now', web.node) }
-      for (const p of r.parts || []) { const may = canPart(p); add(p.key, [p, may], old => partNode(old, p, may ? () => onPart(p.board) : null)) }
+      for (const p of r.parts || []) { const may = canPart(p); add(p.key, [p, may], old => partNode(old, p, may ? e => onPart(p.board, e.currentTarget) : null)) }
       for (const m of r.made) { const prog = m.print !== undefined && mainOf(b.turns.filter(t => !t.undone).flatMap(t => madeFiles(t.files, true))), start = !m.checks && (m.path ? runs(m.path) && !isTest(m.path) && m.path : prog); add(m.key, [m.at, m.name, m.print, m.now, r.lone, start], () => madeNode({ ...m, lone: r.lone, start: () => onRun(m.path), game: /\b(game|play|adventure|quiz|puzzle)\b/i.test(b.title + ' ' + b.turns[0]?.text) }, { load, run: !r.busy && start && (() => onRun(start)), open: () => m.path ? onFile(m.path) : onOpen(story([m.card], b.dir)[0]) })) }
       for (const d of r.boards) add(d.key, d, old => boardNode(old, d, looks(d)))
       if (r.pages.length) add('sites:' + id, r.pages.length > 1, () => el('div', { class: 'glabel' }, r.pages.length === 1 ? 'The website it looked at' : 'Websites it looked at'))
@@ -216,7 +216,7 @@ export function makeCanvas({ stage, world, onOpen, onNote, onMove, onDev, onZoom
   function pointAll() {
     const r = lay.rows.findLast(r => r.busy), list = [], own = r && hot(r).filter(k => !k.startsWith('part:')), on = r && !r.web && around((own.length ? own : ['col:' + r.t.id]).map(k => lay.spots.get(k)))
     if (on) { const who = board.turns.at(-1)?.who, name = who?.name || board.by || 'The agent'; list.push({ key: 'main', name, color: who ? toneOf(who) : 'var(--pencil)', rest: [on.x + on.w - 18, on.y + on.h - 18] }) }
-    for (const p of lay.rows.flatMap(r => r.parts)) { const s = lay.spots.get(p.key); if (s) list.push({ key: p.key, name: p.who?.name || p.name, part: p.name, color: p.color, shot: p.shot, rest: [s.x + s.w - 18, s.y + s.h - 18], from: p.board, web: p.web, phone: p.view === 'phone', pic: { x: s.x, y: s.y + HEAD, w: s.w, h: s.h - HEAD }, tile: lay.use.get(p.key) }) }
+    for (const p of lay.rows.flatMap(r => r.parts)) { const s = !p.done && lay.spots.get(p.key); if (s) list.push({ key: p.key, name: p.who?.name || p.name, part: p.name, color: p.color, shot: p.shot, rest: [s.x + s.w - 18, s.y + s.h - 18], from: p.board, web: p.web, phone: p.view === 'phone', pic: { x: s.x, y: s.y + HEAD, w: s.w, h: s.h - HEAD }, tile: lay.use.get(p.key) }) }
     cursors.show(list)
   }
   /** For the buttons around the canvas: are we still with the agent, and how much is tucked away? */

@@ -1,5 +1,6 @@
 // Switching between views. The canvas and the message box stay where they are; a view takes the place in between.
 import { el, icon } from './kit.js'
+import { agentsShown, flow } from './motion.js'
 import { every, fit } from './views/all.js'
 // A helper can have the same turn ids as its parent. Resolve names in the
 // originating project and use the recorded face, even after a handoff.
@@ -55,7 +56,8 @@ export function makeViews({ $, api, live = () => null, store, cur, boards, selec
     }
     catch (e) { if (mine !== turn) return; console.error(e); toast(`“${v.name}” could not be opened.`); store[key()] = first(); draw() }
   }
-  const go = id => { if (!available({ id })) return; if (id === 'chat') { closePop(true); return ways().set('chat') } if (ways().chatting()) ways().set('visual'); store[key()] = id; closePop(true); draw(); if (id !== first()) pane.focus({ preventScroll: true }) }
+  let ready = null; const run = () => ready = sync()
+  const go = id => { if (!available({ id })) return; if (id === 'chat') { closePop(true); return ways().set('chat') } if (ways().chatting()) ways().set('visual'); const pics = [now(), id].every(v => v === 'canvas' || v === 'board'); closePop(true); flow(() => agentsShown(pics), () => { store[key()] = id; draw(); if (id !== first()) pane.focus({ preventScroll: true }); return ready }) }
   pane.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || e.defaultPrevented || ['chat','studio'].includes(now())) return
     if (e.target.matches('input[type=search]') && e.target.value) return
@@ -75,5 +77,5 @@ export function makeViews({ $, api, live = () => null, store, cur, boards, selec
   for (const n of buttons) n.onclick = e => menu(e.currentTarget); $('#pop').addEventListener('keydown', e => { if (/^[1-9]$/.test(e.key) && $('#pop').classList.contains('views')) { e.preventDefault(); $('#pop').querySelector(`[data-k="${e.key}"]`)?.click() } })
   system.addEventListener('change', () => sync())
   new ResizeObserver(() => { document.body.style.setProperty('--dock', $('#dock').offsetHeight + 'px') }).observe($('#dock'))
-  return { sync, go, menu: () => menu(buttons[home() ? 1 : 0]), here: () => groupsHere().flatMap(g => g.list), plain: () => now() === first() }
+  return { sync: run, go, menu: () => menu(buttons[home() ? 1 : 0]), here: () => groupsHere().flatMap(g => g.list), plain: () => now() === first() }
 }

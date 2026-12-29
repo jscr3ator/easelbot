@@ -45,7 +45,7 @@ function render(home, name, fragment) {
 <meta property="og:type" content="website">
 <meta property="og:url" content="${url}">
 <meta name="twitter:card" content="summary_large_image">
-${Object.entries({ title, description, image: origin + '/home/card.png' }).map(([k, v]) =>
+${Object.entries({ title, description, image: origin + '/home/share.jpg' }).map(([k, v]) =>
     `<meta property="og:${k}" content="${v}">\n<meta name="twitter:${k}" content="${v}">`).join('\n')}
 ${common}<script type="application/ld+json">${data}</script>
 <script type="module" src="/home/pages.js?3"></script>

@@ -7,7 +7,8 @@ export function spring(give = .12) {
 }
 const can = globalThis.CSS?.supports?.('transition-timing-function', 'linear(0,1)'), of = give => can ? spring(give) : 'cubic-bezier(.2,.9,.25,1)'
 export const soft = of(.02), lively = of(.14), out = 'cubic-bezier(.2,.8,.25,1)'
-const run = (n, frames, o) => { if (!n?.animate || calm() && !o.plain) return null; const a = n.animate(calm() ? [{ opacity: 0 }, { opacity: 1 }] : frames, { duration: 320, easing: soft, fill: 'backwards', ...o }); a.finished.catch(() => {}); return a }
+let flowing = false
+const run = (n, frames, o) => { if (flowing || !n?.animate || calm() && !o.plain) return null; const a = n.animate(calm() ? [{ opacity: 0 }, { opacity: 1 }] : frames, { duration: 320, easing: soft, fill: 'backwards', ...o }); a.finished.catch(() => {}); return a }
 /** Opens a panel out of the thing that was pressed. */
 export function grow(n, at) {
   const r = n.getBoundingClientRect(), a = at?.getBoundingClientRect?.() || at, x = a ? (a.left ?? a.x) + (a.width || 0) / 2 - r.left : r.width / 2, y = a ? (a.top ?? a.y) + (a.height || 0) / 2 - r.top : 0
@@ -15,7 +16,7 @@ export function grow(n, at) {
 }
 /** Leaves a picture of the thing behind that fades away, so the real one can be gone at once. */
 export function ghost(n, frames = [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.96)' }], o = {}) {
-  if (calm() || !n?.isConnected) return; const r = n.getBoundingClientRect(); if (!r.width || !r.height) return; const g = n.cloneNode(true); g.setAttribute('aria-hidden', 'true'); g.inert = true; for (const x of g.querySelectorAll('[name]')) x.removeAttribute('name')
+  if (flowing || calm() || !n?.isConnected) return; const r = n.getBoundingClientRect(); if (!r.width || !r.height) return; const g = n.cloneNode(true); g.setAttribute('aria-hidden', 'true'); g.inert = true; g.dataset.ghost = ''; for (const x of g.querySelectorAll('[name]')) x.removeAttribute('name')
   Object.assign(g.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: 0, pointerEvents: 'none', zIndex: 90, translate: 'none', right: 'auto', bottom: 'auto', ...o.style }); document.body.append(g)
   const a = g.animate(frames, { duration: 150, easing: 'ease-out', fill: 'forwards', ...o.time }); const end = () => g.remove(); a.finished.then(end, end); setTimeout(end, 1600)
 }
@@ -35,3 +36,20 @@ export const roll = n => run(n, [{ opacity: 0, transform: 'translateY(.55em)' },
 export function say(n, words) { if (n.textContent === words) return; n.textContent = words; roll(n) }
 /** A box that got taller or shorter: it opens and closes instead of jumping. */
 export const glide = (n, from) => { const to = n.offsetHeight; if (from && Math.abs(to - from) > 3) run(n, [{ height: from + 'px', overflow: 'hidden' }, { height: to + 'px', overflow: 'hidden' }], { duration: 300 }) }
+
+/** What is on the screen twice, before and after a change, by the same name: an agent's window becomes its card, its card becomes its name tag, and back. */
+export const agentsShown = pics => [...document.querySelectorAll('[data-flow]')].flatMap(n => { const pic = pics && n.querySelector('[data-flow-pic]'); return [['a-' + n.dataset.flow, n], pic && ['p-' + n.dataset.flow, pic]] }).filter(Boolean)
+/** Goes from one screen to another as one movement: whatever `named` finds in both glides over, the rest fades. A picture that is not there yet gets no name: were it to hide itself on the way, the browser would drop the whole movement. */
+let hurry = null, moving = false, later = null
+/** News that comes while things glide waits that half second: redrawing what moves would end the movement. True when it waits. */
+export const afterwards = f => { if (moving) later = f; return moving }
+/** Whatever is still gliding is there at once. */
+export const arrived = () => hurry?.()
+export function flow(named, change) {
+  hurry?.() // pressed again before the last one was through: that one is finished at once, in its order
+  if (calm() || document.hidden || !document.startViewTransition) return change()
+  const mark = () => { const had = new Set(), l = []; for (const [name, n] of named()) { const key = CSS.escape('e-' + name), r = n?.getBoundingClientRect(); if (!r?.width || !r.height || had.has(key) || (n.tagName === 'IMG' && !(n.complete && n.naturalWidth)) || r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight || !n.checkVisibility?.({ visibilityProperty: true })) continue; had.add(key); n.style.viewTransitionName = key; n.style.viewTransitionClass = name.startsWith('a-') ? 'card' : name.startsWith('p-') || name === 'open' ? 'pic' : 'bar'; l.push(n) } return () => { for (const n of l) n.style.viewTransitionName = n.style.viewTransitionClass = '' } }
+  for (const g of document.querySelectorAll('[data-ghost]')) g.remove()
+  let off = mark(); flowing = true; let made, t, over = false; const make = () => made ??= Promise.resolve(change()), end = () => { if (over) return; over = true; flowing = moving = false; hurry = null; off(); const f = later; later = null; f?.() }; hurry = () => { off(); make(); t?.skipTransition(); end() }
+  try { t = document.startViewTransition(async () => { if (over) return; off(); try { await Promise.race([make(), new Promise(ok => setTimeout(ok, 900))]) } finally { if (!over) { off = mark(); moving = true } } }); t.ready.catch(() => {}); t.finished.then(end, end); return t.updateCallbackDone } catch { end(); return make() }
+}

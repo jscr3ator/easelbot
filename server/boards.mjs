@@ -199,7 +199,7 @@ export class Boards {
       last = e.data; if (!later) { later = setTimeout(() => { later = null; seen = Date.now(); if (this.watchers.get(b.helps)?.size) tell({ do: 'see', data: last }) }, Math.max(0, 600 - (Date.now() - seen))); later.unref?.() }
     }
     w = new AgentBrowser({
-      turn: () => b.turns.at(-1), ownPorts: local, ownURL: async () => { if (b.trust !== 'careful') await this.awake(b); return b.previewURL || b.liveURL }, send: e => {
+      turn: () => b.turns.at(-1), ownPorts: local, ownURL: async () => { if (b.trust !== 'careful') await this.awake(b); return b.previewURL || (b.liveURL ||= (await resolvePreview(b)).url || null) }, send: e => {
         for (const s of this.watchers.get(b.id) || []) s(e)
         if (b.helps) peek(e) // the main canvas sees its helpers work too
       },

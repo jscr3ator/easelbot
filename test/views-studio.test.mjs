@@ -216,7 +216,7 @@ test('empty project explains what happened and returns to canvas', async t => {
   await state.page.reload()
   await state.page.getByText(state.error).waitFor()
   await state.page.getByRole('button', { name: 'Back to canvas' }).click()
-  assert.equal(await state.page.evaluate(() => views.plain()), true)
+  await state.page.waitForFunction(() => views.plain()) // the view glides away, so it is gone a moment after the click
   assert.deepEqual(state.errors, [])
 })
 

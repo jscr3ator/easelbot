@@ -266,7 +266,15 @@ test('rapid switches mount only the last requested view and Escape returns to it
   assert.equal(await page.evaluate(()=>document.activeElement.id),'look-one')
   await page.waitForFunction(()=>!document.querySelector('.vw')) // it glides there, so it is gone a moment later
   // Pressed faster than it moves: the last one wins, and nothing keeps a name from the way there.
-  await page.evaluate(()=>{for(const id of ['office','story','board'])host.go(id)})
-  await page.waitForTimeout(1200)
-  assert.deepEqual(await page.evaluate(()=>[document.querySelectorAll('.vw').length,document.querySelector('.vw').className,[...document.querySelectorAll('*')].filter(n=>n.style.viewTransitionName).length]),[1,'vw vw-board',0])
+  // How long that takes depends on the computer, so this waits for the end instead of a fixed moment. A name that stays for good still fails.
+  for (let i = 0; i < 3; i++) {
+    const took = await page.evaluate(async () => {
+      const names = () => [...document.querySelectorAll('*')].filter(n => n.style.viewTransitionName).length, from = performance.now()
+      for (const id of ['office','story','board']) host.go(id)
+      do await new Promise(ok => setTimeout(ok, 50)); while (performance.now() - from < 8000 && (names() || document.querySelector('.vw')?.className !== 'vw vw-board'))
+      return { left: names(), views: [...document.querySelectorAll('.vw')].map(n => n.className), ms: Math.round(performance.now() - from) }
+    })
+    t.diagnostic(`the glide was over after ${took.ms} ms`)
+    assert.deepEqual([took.left, took.views], [0, ['vw vw-board']])
+  }
 })

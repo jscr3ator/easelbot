@@ -143,16 +143,20 @@ export class Codex extends Talker {
   }
 }
 
+/** Programs whose maker allows other apps like this one, but no sharing of an account: only its owner may ask them. Google says so for Antigravity (antigravity.google/terms). */
+const alone = new Set(['antigravity'])
 /** Everything that speaks the Agent Client Protocol. The list follows its public registry. */
 export const speakers = [
-  ['gemini', 'Gemini', 'gemini', ['--acp'], 'geminicli.com', 'google #3b78e7'], ['copilot', 'GitHub Copilot', 'copilot', ['--acp'], 'github.com/features/copilot/cli', 'githubcopilot #24292f'], ['cursor', 'Cursor', 'cursor-agent', ['acp'], 'cursor.com/cli', 'C #26241f'],
+  ['gemini', 'Gemini', 'gemini', ['--acp'], 'geminicli.com', 'google #3b78e7'], ['antigravity', 'Antigravity', 'agy', ['acp'], 'antigravity.google/docs/cli', 'A #3b5bdb'], ['copilot', 'GitHub Copilot', 'copilot', ['--acp'], 'github.com/features/copilot/cli', 'githubcopilot #24292f'], ['cursor', 'Cursor', 'cursor-agent', ['acp'], 'cursor.com/cli', 'C #26241f'],
   ['qwen', 'Qwen Code', 'qwen', ['--acp'], 'github.com/QwenLM/qwen-code', 'Q #5a4fd6'], ['grok', 'Grok', 'grok', ['agent', 'stdio'], 'x.ai/cli', 'x #111111'], ['hermes', 'Hermes', 'hermes', ['acp'], 'github.com/NousResearch/hermes-agent', 'H #8a6a1f'],
   ['goose', 'goose', 'goose', ['acp'], 'goose-docs.ai', 'g #2f2f2f'], ['kimi', 'Kimi', 'kimi', ['acp'], 'kimi.com/code', 'K #1f2430'], ['droid', 'Factory Droid', 'droid', ['exec', '--output-format', 'acp-daemon'], 'factory.ai', 'F #c2571a'],
   ['vibe', 'Mistral Vibe', 'vibe-acp', [], 'mistral.ai/vibe', 'M #d9480f'], ['cline', 'Cline', 'cline', ['--acp'], 'cline.bot', 'C #35506b'], ['auggie', 'Auggie', 'auggie', ['--acp'], 'augmentcode.com', 'A #1b7a4b'], ['kilo', 'Kilo', 'kilo', ['acp'], 'kilo.ai', 'K #6b6414'],
   ['kiro', 'Kiro', 'kiro-cli', ['acp'], 'kiro.dev', 'K #6d3fd1'], ['amp', 'Amp', 'amp-acp', [], 'ampcode.com', 'A #b4231f'], ['devin', 'Devin', 'devin', ['acp'], 'devin.ai', 'D #1c6e8c'], ['junie', 'Junie', 'junie', ['--acp=true'], 'junie.jetbrains.com', 'J #1f8f4e'],
   ['qoder', 'Qoder', 'qodercli', ['--acp'], 'qoder.com', 'Q #14785a'], ['codebuddy', 'CodeBuddy', 'codebuddy', ['--acp'], 'codebuddy.ai', 'C #3451b2'], ['pi', 'pi', 'pi-acp', [], 'pi.dev', 'p #444444'], ['stakpak', 'Stakpak', 'stakpak', ['acp'], 'stakpak.dev', 'S #7a2f5b'], ['vtcode', 'VT Code', 'vtcode', ['acp'], 'github.com/vinhnx/vtcode', 'V #5c4632'],
-].map(([id, name, program, args, site, look]) => ({ id, name, program, args, site, logo: look.split(' ')[0], tint: look.split(' ')[1] }))
+].map(([id, name, program, args, site, look]) => ({ id, name, program, args, site, logo: look.split(' ')[0], tint: look.split(' ')[1], ...(alone.has(id) && { alone: true }) }))
 const jobs = { execute: 'bash', read: 'read', search: 'grep', fetch: 'webfetch', edit: 'edit', delete: 'edit', move: 'edit' }
+/** Where Antigravity keeps pictures and notes for itself. Looking there is thinking, not a file of the project. */
+const notes = /[\\/]\.gemini[\\/]antigravity-cli[\\/]brain[\\/]/
 export class Speaker extends Talker {
   constructor(o, d) { super({ ...o, bin: d.bin, as: { provider: 'acp-' + d.id, tag: 'ac' + d.id.replace(/[^a-z0-9]/g, ''), name: d.name, folder: 'acp-' + d.id, program: d.program, args: d.args, about: d } }); this.memo = join(this.spot, 'known.json'); try { this.known = JSON.parse(readFileSync(this.memo, 'utf8')) } catch {} }
   hello(r) { return this.rpc(r, 'initialize', { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: 'easelbot', title: 'Easelbot', version: '1' } }, 25000) }
@@ -187,7 +191,7 @@ export class Speaker extends Talker {
     const i = c.rawInput && typeof c.rawInput === 'object' ? c.rawInput : {}, title = String(c.title || c.name || ''), diff = (c.content || []).find(x => x.type === 'diff'), at = diff?.path || i.filePath || i.file_path || i.path || c.locations?.[0]?.path, own = Object.keys(r.conf || {}).map(k => ({ k, m: [title, c.name || ''].map(t => t.match(new RegExp(`(?:mcp__)?${k.replace(/[^\w-]/g, '')}(?:__|[_:./ ]+)([a-z]\\w+)`, 'i'))).find(Boolean) })).find(x => x.m)
     if (own) return [`${own.k}_${own.m[1]}`, i.arguments || i.args || i]; const tail = title.match(/^(\w+) \((\S+) MCP Server\)/); if (tail) return [`${tail[2]}_${tail[1]}`, i]
     if (diff) return diff.oldText ? ['edit', { filePath: at, oldString: diff.oldText, newString: diff.newText }] : ['write', { filePath: at, content: diff.newText }]
-    const job = jobs[c.kind]; if (job === 'bash') return ['bash', { command: unwrap([i.command || i.cmd || title.replace(/^`|`$/g, '')].flat().join(' ')), description: i.description }]; if (job === 'read') return ['read', { filePath: at }]; if (job === 'grep') return ['grep', { pattern: i.pattern || i.query || title }]; if (job === 'webfetch') return [i.query ? 'websearch' : 'webfetch', { url: i.url, query: i.query || i.url || title }]
+    const job = jobs[c.kind]; if (job === 'bash') return ['bash', { command: unwrap([i.command || i.cmd || title.replace(/^`|`$/g, '')].flat().join(' ')), description: i.description }]; if (job === 'read') return notes.test(at || '') ? ['todo', {}] : ['read', { filePath: at }]; if (job === 'grep') return ['grep', { pattern: i.pattern || i.query || title }]; if (job === 'webfetch') return [i.query ? 'websearch' : 'webfetch', { url: i.url, query: i.query || i.url || title }]
     if (job === 'edit') return ['edit', { filePath: at, ...(i.newString !== undefined || i.new_string !== undefined ? { oldString: i.oldString ?? i.old_string, newString: i.newString ?? i.new_string } : { newString: i.content || '' }) }]; return [/^think|switch_mode$/.test(c.kind) ? 'todo' : title.replace(/\W+/g, '_') || 'a_tool', i]
   }
   news(r, method, p) {

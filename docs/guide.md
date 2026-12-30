@@ -123,7 +123,8 @@ This is for your own use on your own computer. Anthropic doesn't allow apps to o
 Under Setup, AI accounts, "On this computer" lists the AI programs Easelbot found. Each uses the login it already has, and Easelbot never sees it.
 
 - **Codex** runs on your ChatGPT plan. Inside Easelbot it uses the apps connected to Easelbot, not the ones in your own Codex settings. Codex plugins, its own browsers and its computer control are switched off here.
-- **Programs that speak the [Agent Client Protocol](https://agentclientprotocol.com)**, such as Gemini, Hermes and about 20 others, show up when they are installed.
+- **Programs that speak the [Agent Client Protocol](https://agentclientprotocol.com)**, such as Gemini, Antigravity, Hermes and about 20 others, show up when they are installed.
+- **Antigravity** needs its command, `agy`, signed in once in a terminal. Google allows apps like Easelbot to show it, but not to share an account, so people you invite can watch it work and comment, and never ask it something.
 - **Another program** adds any command that takes a question and prints an answer. It can change files, but Easelbot can only show its answer and its files, not each step.
 
 You can change the AI in the middle of a canvas. If a program says it isn't signed in, start it once in a terminal and sign in there.

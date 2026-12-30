@@ -52,6 +52,7 @@ export class Team {
   async add(b, parts, { by, attached, batch, ask } = {}) {
     if (b.helps) throw bad('This agent already works for another canvas, so it can not start more.'); if (b.hidden) throw bad('This can not be done here.')
     parts = parts.map(p => ({ name: String(p.name || p.task).replace(/\s+/g, ' ').trim().slice(0, 50), task: String(p.task || '').trim().slice(0, 12000), model: p.model || p.agent?.model || b.model, think: !p.model && p.agent?.model && p.agent.think || b.think, agent: p.agent })); if (!parts.length || parts.some(p => !p.task)) throw bad('Say what the new agent should do.')
+    const now = b.turns.at(-1); for (const p of parts) for (const who of [by, now?.by, ...(now?.added || []).map(x => x.by)]) this.boards.mine?.(who, p.model) // also when the main agent starts it for a friend
     const busy = (b.team || []).filter(open).length; if (busy + parts.length > MOST) throw bad(`At most ${MOST} agents can work here at once.`, 409)
     const made = parts.map(p => ({ id: id(), name: p.name, task: p.task, ...(p.agent && { who: { id: p.agent.id, name: p.agent.name, look: p.agent.look } }), at: Date.now(), state: 'start', ...(p.model && { model: { id: p.model.id, providerID: p.model.providerID }, ai: this.boards.nameOf?.(p.model) || p.model.id }), turn: b.turns.at(-1)?.id || null, ...(batch && { batch }), ...(by && { by }) })); b.team = [...(b.team || []), ...made].slice(-40); this.boards.touch(b)
     const all = await Promise.allSettled(made.map(async (h, n) => {

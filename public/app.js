@@ -825,7 +825,7 @@ async function listen() {
   }
 }
 /* ---------- Notebot, the other side ---------- */
-let idea = null, notebot, noteModel = JSON.parse(store.noteModel || 'null'); const noted = () => me.role === 'own' && !me.joined
+let idea = null, notebot, noteModel = JSON.parse(store.noteModel || 'null'); const noted = () => me.role === 'own' && !me.joined && +(me.app?.version || '0').split('.')[0] > 0 /* a phone can be connected to an Easelbot from before Askbot */
 const noteAI = () => { const m = models.find(x => x.id === noteModel?.id && x.providerID === noteModel?.providerID) || models.find(x => x.id === model?.id && x.providerID === model?.providerID); return { ready: !!m, label: m ? m.name : 'Pick an AI', model: m && { id: m.id, providerID: m.providerID }, think, trust: store.trust } }
 const toNotes = async then => { if (!noted()) return; try { notebot ??= (await import('./notebot.js')).makeNotebot({ api, toast, pop, closePop, item, store, boards, local: atHome && !me.away, sideButtons: [$('#to-note')], ai: noteAI, openBoard: id => quiet(openProject(id)), leave: () => { homeSig = ''; draw(); $('#to-ease').focus({ preventScroll: true }) },
   aiMenu: at => models.length || !modelsRead ? modelMenu(at, { now: noteModel, none: 'Same as in Easelbot', set: m => { noteModel = m; store.noteModel = JSON.stringify(m); notebot.ai() } }) : notebot.go('ease', () => setup.show('accounts')),

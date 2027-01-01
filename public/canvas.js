@@ -37,8 +37,9 @@ export function makeCanvas({ stage, world, onOpen, onNote, onMove, onDev, onZoom
   const show = (r, max = 1.1) => { const c = room(), k = clamp(Math.min(c.w / r.w, c.h / r.h), .08, max); return { k, x: c.x - (r.x + r.w / 2) * k, y: c.y - (r.y + r.h / 2) * k } }
   /** Keeps the newest thing in the middle, whatever just grew, opened or moved. */
   const aim = jump => { if (!lay || !follow || draft) return; const to = show(latest() || bounds()), key = [to.x, to.y, to.k].map(v => v.toFixed(2)).join(); if (key === aimAt && !jump) return; aimAt = key; if (jump) { still(); cam = to; apply() } else fly(to) }
+  let stood = null // the website Talk has open, left of everything else
   const bounds = () => {
-    let a = 1 / 0, b = 1 / 0, c = -1 / 0, d = -1 / 0; for (const s of lay.spots.values()) { a = Math.min(a, s.x); b = Math.min(b, s.y); c = Math.max(c, s.x + s.w); d = Math.max(d, s.y + s.h) }
+    let a = 1 / 0, b = 1 / 0, c = -1 / 0, d = -1 / 0; const all = [...lay.spots.values(), ...(stood?.node.isConnected ? [stood] : [])]; if (!all.length) return { x: 0, y: 0, w: 960, h: 640 }; for (const s of all) { a = Math.min(a, s.x); b = Math.min(b, s.y); c = Math.max(c, s.x + s.w); d = Math.max(d, s.y + s.h) }
     return { x: a, y: b, w: c - a, h: d - b }
   }
   const around = l => { l = l.filter(Boolean); if (!l.length) return null; const x = Math.min(...l.map(s => s.x)), y = Math.min(...l.map(s => s.y)); return { x, y, w: Math.max(...l.map(s => s.x + s.w)) - x, h: Math.max(...l.map(s => s.y + s.h)) - y } }
@@ -75,12 +76,13 @@ export function makeCanvas({ stage, world, onOpen, onNote, onMove, onDev, onZoom
   const boxOf = p => { const xs = p.map(q => q[0]), ys = p.map(q => q[1]), x = Math.min(...xs), y = Math.min(...ys); return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y } }
   const ink = (path, cls) => { const e = document.createElementNS(ns, 'path'); e.setAttribute('d', smooth(path)); e.setAttribute('vector-effect', 'non-scaling-stroke'); e.setAttribute('class', cls); return e }
 
-  function clearDraft() { draft?.remove(); draft = null }
+  let stroke = null // the line someone is drawing this second
+  function clearDraft() { draft?.remove(); draft = null; stroke = null }
   function drawOn(e, pic, svg, s, f, node) {
-    still(); clearDraft(); const pts = [point(e, pic, s, f)], line = ink([pts[0], pts[0]], ''); svg.append(line); draft = line
+    still(); clearDraft(); const pts = [point(e, pic, s, f)], line = ink([pts[0], pts[0]], ''); svg.append(line); draft = line; stroke = { frame: f.id, shot: node.dataset.shot || f.shot || f.id, pts }
     const move = m => { if (m.pointerId !== e.pointerId) return; const q = point(m, pic, s, f), l = pts.at(-1); if (Math.hypot(q[0] - l[0], q[1] - l[1]) > f.w / 200) { pts.push(q); line.setAttribute('d', smooth(pts)); onInk({ f: f.id, p: pts.filter((_, i) => i % Math.ceil(pts.length / 150) === 0) }) } }
     const end = m => {
-      if (m.pointerId !== e.pointerId) return; removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); setTimeout(() => onInk(null), 1500)
+      if (m.pointerId !== e.pointerId) return; removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); setTimeout(() => onInk(null), 1500); stroke = null; if (draft !== line) return // it was used while the pencil was still down
       if (m.type === 'pointercancel' || touches.size > 1) return clearDraft()
       let path = pts, box = boxOf(pts)
       if (Math.max(box.w, box.h) < f.w / 90) { // a tap: draw a small ring around the point
@@ -127,7 +129,7 @@ export function makeCanvas({ stage, world, onOpen, onNote, onMove, onDev, onZoom
     if (was && prev.h !== f.h) was.style.height = `${prev.h / f.h * 100}%`
     const pic = el('div', { class: 'pic', style: { height: (s.full || s.h) + 'px' } }, img, was), node = el('article', { class: 'frame' + (ref ? ' ref' : f === board.frames.at(-1) ? ' new' : '') + (f.win ? ' win' : ''), style: { width: s.w + 'px' } })
     node.dataset.id = f.id; const live = used(f); if (live) node.classList.add('using')
-    const hold = v => () => node.classList.toggle('cmp', v), names = [...new Set((f.files || []).map(x => fileName(x).replace(/^the /, '')))].map((x, i) => i ? x : x[0].toUpperCase() + x.slice(1))
+    const hold = v => () => node.classList.toggle('cmp', v), names = [...new Set((f.files || []).filter(x => x !== 'addon.json').map(x => fileName(x).replace(/^the /, '')))].map((x, i) => i ? x : x[0].toUpperCase() + x.slice(1))
     const cap = el('div', { class: 'cap' }, el('span', { title: ref ? f.url : f.files.join('\n') }, ref ? f.note || f.title : f.name ? f.name : names.length && names.length < 3 ? names.join(', ') : 'How it looks now'),
       f.errors?.length ? el('button', { class: 'warn fix', title: 'This page has a problem:\n' + f.errors.join('\n'), ...press(e => { e.currentTarget.disabled = true; onFix?.(f) }) }, 'Fix page error') : null,
       live ? [el('button', { class: 'use-it', ...press(async () => { if (f.ext) await onUse(true); if (!using) return; using.n = Date.now(); redo() }) }, 'Start again'), el('button', { class: 'use-it', ...press(() => use(false)) }, 'Done')] : usable(f) && el('button', { class: 'use-it', title: 'Click, type and scroll in it, right here', ...press(() => use()) }, 'Use it here'),
@@ -194,7 +196,7 @@ export function makeCanvas({ stage, world, onOpen, onNote, onMove, onDev, onZoom
       if (r.pages.length) add('sites:' + id, r.pages.length > 1, () => el('div', { class: 'glabel' }, r.pages.length === 1 ? 'The website it looked at' : 'Websites it looked at'))
       for (const c of r.pages) { const w = Math.min(400, Math.max(120, 250 * c.w / c.h)); add(c.id, [c, b.notes.filter(n => n.frame === c.id)], () => frameNode(c, 0, false, { w, h: w * c.h / c.w })) }
       for (const it of [...r.items, ...(r.kept || [])]) {
-        const key = 'item:' + it.id, n = put(key, it.panel ? JSON.stringify([it.panel.kind === 'checklist' ? { ...it.panel, items: it.panel.items.map(x => x.text) } : it.panel, it.at]) : it.shot || (it.talk ? 'talk' : 'note'), () => { const n = it.talk ? talkNode(it, { say: text => onItem(it.id, { say: text }), settle: done => onItem(it.id, { done }), drop: () => onItem(it.id, null), use: text => onItem(it.id, { use: true, text }) }) : it.panel ? panelNode(it, { drop: () => onItem(it.id, null), tick: (i, done) => onItem(it.id, { tick: i, done }) }) : itemNode(it, { typing, save: text => { n.saved = text; onItem(it.id, { text }) }, drop: () => onItem(it.id, null), use: text => onItem(it.id, { use: true, text, shot: it.shot, name: it.name }) }); n.addEventListener('pointerdown', e => { if (e.button === 0 && mode !== 'hand' && !document.body.matches('.watching,.commenting') && !e.target.closest('textarea,button,input,label,a,.lid')) dragFrame(e, n, { key }, it, at => onItem(it.id, at)) }); n.querySelector('img')?.addEventListener('load', () => relay(), { once: true }); return n })
+        const key = 'item:' + it.id, n = put(key, it.panel ? JSON.stringify([it.panel.kind === 'checklist' ? { ...it.panel, items: it.panel.items.map(x => x.text) } : it.panel, it.at]) : it.shot || (it.talk ? 'talk' : 'note'), () => { const n = it.talk ? talkNode(it, { say: text => onItem(it.id, { say: text }), settle: done => onItem(it.id, { done }), drop: () => onItem(it.id, null), use: text => onItem(it.id, { use: true, text }) }) : it.panel ? panelNode(it, { board: b.id, drop: () => onItem(it.id, null), tick: (i, done) => onItem(it.id, { tick: i, done }) }) : itemNode(it, { typing, save: text => { n.saved = text; onItem(it.id, { text }) }, drop: () => onItem(it.id, null), use: text => onItem(it.id, { use: true, text, shot: it.shot, name: it.name }) }); n.addEventListener('pointerdown', e => { if (e.button === 0 && mode !== 'hand' && !document.body.matches('.watching,.commenting') && !e.target.closest('textarea,button,input,label,a,.lid')) dragFrame(e, n, { key }, it, at => onItem(it.id, at)) }); n.querySelector('img')?.addEventListener('load', () => relay(), { once: true }); return n })
         if (it.panel?.kind === 'checklist') {
           const left = it.panel.items.filter(x => !x.done).length
           n.querySelector('header small').textContent = left + ' left'
@@ -204,7 +206,7 @@ export function makeCanvas({ stage, world, onOpen, onNote, onMove, onDev, onZoom
       }
     }
     // What folded away fades out; everything that stays keeps its own element, so nothing flickers.
-    const keep = new Set(use.values()); for (const n of [...world.children]) if (!keep.has(n) && !n.classList.contains('leave') && !n.classList.contains('mate') && !n.classList.contains('agent-cur') && !n.matches('.stuck-lines,.stuck-on')) { if (swap || n === web.node) n.remove(); else { n.classList.add('leave'); setTimeout(() => n.classList.contains('leave') && n.remove(), 200) } }
+    const keep = new Set(use.values()); for (const n of [...world.children]) if (!keep.has(n) && !n.classList.contains('leave') && !n.classList.contains('mate') && !n.classList.contains('agent-cur') && !n.matches('.stuck-lines,.stuck-on,.tk-site')) { if (swap || n === web.node) n.remove(); else { n.classList.add('leave'); setTimeout(() => n.classList.contains('leave') && n.remove(), 200) } }
     for (const k of [...nodes.keys()]) if (!use.has(k)) nodes.delete(k)
     let ref = null; for (const n of [...keep].reverse()) { if (n.nextSibling !== ref && !n.contains(document.activeElement) && !n.querySelector('iframe')) world.insertBefore(n, ref); ref = n } // the reading order follows the layout, for keyboards and screen readers
     settle(rows, use, was); for (const f of b.frames) known.add(f.id).add(f.shot || f.id)
@@ -281,6 +283,19 @@ export function makeCanvas({ stage, world, onOpen, onNote, onMove, onDev, onZoom
     goTo([x, y, z, ...on]) { if (!lay) return; const [a, b] = spotTo([x, y, ...on]), k = clamp(z * Math.max(300, stage.clientWidth) / 1000, .08, 3); follow = false; led = true; fly({ k, x: stage.clientWidth / 2 - a * k, y: stage.clientHeight / 2 - b * k }) },
     /** What someone else is circling right now. */
     inkOf(who, color, m) { inks.get(who)?.remove(); inks.delete(who); const svg = m && nodes.get(m.f)?.n.querySelector('svg.ink'); if (!svg || m.p.length < 2) return; const l = ink(m.p, 'theirs'); l.style.stroke = color; svg.append(l); inks.set(who, l) },
+    /** Talk: a window of its own on the canvas, and moving close to it or to one part of a picture. */
+    stand(node, w, h) { stood = null; const b = lay && lay.spots.size ? bounds() : { x: 0 }, y = lay?.spots.size ? latest()?.y + 44 || 0 : 0; stood = { node, x: b.x - w - 90, y, w, h }; Object.assign(node.style, { left: stood.x + 'px', top: stood.y + 'px', width: w + 'px', height: h + 'px' }); world.append(node); return stood },
+    near(at, part) { if (!lay) return; if (part && typeof at === 'string') { const s = lay.spots.get(at), z = s && s.w / part.w; if (s && (part.box.y + part.box.h) * z > s.h - 20 && !folds['long:' + at] && lay.rows.some(r => r.sizes?.get(at)?.shut)) { folds['long:' + at] = true; saveFolds(); follow = false; render(board) } } /* the part is further down than what shows, so the page opens up first */ const s = typeof at === 'string' ? lay.spots.get(at) : at; if (!s) return; follow = false; let r = { x: s.x - 14, y: s.y - 40, w: s.w + 28, h: Math.min(s.h, s.w * .8) + 60 }; if (part) { const z = s.w / part.w, w = Math.max(s.w * .7, part.box.w * z * 1.3), h = w * .6; r = { x: Math.max(s.x - 14, Math.min(s.x + s.w + 14 - w, s.x + (part.box.x + part.box.w / 2) * z - w / 2)), y: Math.max(s.y - 40, s.y + (part.box.y + part.box.h / 2) * z - h / 2), w, h } } fly(show(r)) },
+    node: id => id ? lay?.use.get(id) : null,
+    /** The line being drawn right now, finished or not. */
+    get stroke() { return stroke && stroke.pts.length > 2 ? { frame: stroke.frame, shot: stroke.shot, path: stroke.pts.filter((_, i) => i % Math.ceil(stroke.pts.length / 300) === 0).map(q => q.map(v => Math.round(v * 10) / 10)), box: boxOf(stroke.pts) } : null }, dropStroke() { clearDraft(); if (queued) { queued = false; render(board) } },
+    pan(x, y) { free(); fly({ ...cam, x: cam.x - x * stage.clientWidth, y: cam.y - y * stage.clientHeight }) },
+    /** Everything on the canvas and how much of it is on the screen, for the helper that looks along. */
+    things() {
+      if (!lay) return []; const W = stage.clientWidth / cam.k, H = stage.clientHeight / cam.k, X = -cam.x / cam.k, Y = -cam.y / cam.k
+      return [...lay.spots].flatMap(([key, s]) => { const n = lay.use.get(key); if (!n) return []; const x = Math.max(s.x, X), y = Math.max(s.y, Y), w = Math.min(s.x + s.w, X + W) - x, h = Math.min(s.y + s.h, Y + H) - y, on = w > 0 && h > 0, kind = n.matches('.frame') ? 'picture' : key.startsWith('head:') ? 'request' : key.startsWith('col:') ? 'answer' : key.startsWith('item:') ? n.matches('.sticky') ? 'note' : 'card' : key.startsWith('part:') ? 'helper agent' : 'card'
+        return [{ key, kind, name: (n.querySelector('textarea')?.value || n.querySelector('.reply')?.textContent || n.querySelector('.cap span')?.textContent || n.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 200), seen: on && w * h > s.w * s.h * .15, area: on ? w * h : 0, z: s.w, on: on ? { x: x - s.x, y: y - s.y, w, h } : null }] })
+    },
     noteNode: id => nodes.get('item:' + id)?.n,
     render, focus, web: { ...web, on(e) { web.on(e); if (e.type === 'cast' || (e.type === 'now' && e.cast)) using?.see?.(e.data || e.cast) } }, relay, spotAt, get following() { return follow }, get mode() { return mode }, set mode(m) { mode = m; stage.dataset.mode = m },
     get folded() { return !!lay && lay.rows.every(r => !r.open) }, foldAll(shut) { if (!lay) return; for (const r of lay.rows) { folds['turn:' + r.t.id] = !shut; if (!shut) for (const d of r.boards) folds[d.key] = true } saveFolds(); follow = false; render(board); fly(show(bounds(), 1)) },

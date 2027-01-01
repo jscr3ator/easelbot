@@ -66,8 +66,9 @@ async function open() {
   win = new BrowserWindow({ ...place(), minWidth: 360, minHeight: 480, title: 'Easelbot', icon: join(root, 'icon.png'), backgroundColor: nativeTheme.shouldUseDarkColors ? '#111314' : '#eceeed', webPreferences: { preload: join(root, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true } })
   win.loadFile(join(root, 'opening.html')); win.on('close', closing); win.on('closed', () => { win = null; app.quit() })
   const mine = u => { try { return new URL(u).origin === base } catch { return false } }, may = new Set(['notifications', 'clipboard-sanitized-write', 'fullscreen', 'pointerLock'])
-  session.defaultSession.setPermissionRequestHandler((w, what, done, { requestingUrl }) => done(may.has(what) && (mine(requestingUrl) || what === 'fullscreen' || what === 'pointerLock')))
-  session.defaultSession.setPermissionCheckHandler((w, what, origin) => may.has(what) && mine(origin))
+  // Talk may use the microphone, on Easelbot's own page and nowhere else. The camera stays off.
+  session.defaultSession.setPermissionRequestHandler((w, what, done, { requestingUrl, mediaTypes, isMainFrame }) => done(what === 'media' ? mine(requestingUrl) && isMainFrame && mediaTypes?.length === 1 && mediaTypes[0] === 'audio' : may.has(what) && (mine(requestingUrl) || what === 'fullscreen' || what === 'pointerLock')))
+  session.defaultSession.setPermissionCheckHandler((w, what, origin, d) => what === 'media' ? mine(origin) && d?.mediaType === 'audio' && d.isMainFrame !== false : may.has(what) && mine(origin))
   win.webContents.on('will-navigate', (e, u) => { if (!mine(u)) { e.preventDefault(); outside(u) } })
   // Pages open in the person's own browser. A sign-in first opens an empty window and fills in the address a moment later.
   win.webContents.setWindowOpenHandler(({ url }) => { if (url === 'about:blank') return { action: 'allow', overrideBrowserWindowOptions: { show: false, webPreferences: { sandbox: true, nodeIntegration: false } } }; outside(url); return { action: 'deny' } })

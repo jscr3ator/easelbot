@@ -1,7 +1,8 @@
 // Panels the agent puts on the canvas: text, checklists, tables, charts and small tools.
 import { el, icon, rich } from './kit.js'
+import { addonCard } from './addons.js'
 const S = (tag, a = {}, ...kids) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(a)) n.setAttribute(k, v); n.append(...kids); return n }
-export const kinds = { text: ['note', 'Text'], checklist: ['check', 'Checklist'], table: ['table', 'Table'], chart: ['chart', 'Chart'], tool: ['bolt', 'Small tool'] }
+export const kinds = { text: ['note', 'Text'], checklist: ['check', 'Checklist'], table: ['table', 'Table'], chart: ['chart', 'Chart'], tool: ['bolt', 'Small tool'], addon: ['puzzle', 'Add-on'] }
 const show = v => Math.abs(v) >= 1e4 ? new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(v) : new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(v)
 /** Round numbers for the scale, always including zero. */
 export function scale(values, n = 4) {
@@ -25,8 +26,8 @@ export function chart(p) {
   p.values.forEach((_, i) => { const r = S('rect', { x: L + slot * i, y: T, width: slot, height: H - T, fill: 'transparent' }); r.addEventListener('pointerenter', () => tell(i)); g.append(r) }); g.addEventListener('pointerleave', hush); return [say, g]
 }
 /** One panel. `tick(i, done)` saves a tick; `drop` removes it. */
-export function panelNode(it, { tick, drop }) {
-  const p = it.panel, body = el('div', { class: 'p-in ' + p.kind }), left = () => p.items.filter(x => !x.done).length, count = el('small', {}, p.kind === 'checklist' ? `${left()} left` : '')
+export function panelNode(it, { tick, drop, board }) {
+  const p = it.panel, body = p.kind === 'addon' ? addonCard(p, board) : el('div', { class: 'p-in ' + p.kind }), left = () => p.items.filter(x => !x.done).length, count = el('small', {}, p.kind === 'checklist' ? `${left()} left` : '')
   if (p.kind === 'text') { body.classList.add('words-in'); body.append(...rich(p.text)) }
   else if (p.kind === 'checklist') body.append(...p.items.map((x, i) => { const c = el('input', { type: 'checkbox', checked: x.done, onchange: () => { x.done = c.checked; count.textContent = `${left()} left`; tick(i, c.checked) } }); return el('label', {}, c, el('span', {}, x.text)) }))
   else if (p.kind === 'table') { const num = p.columns.map((_, c) => p.rows.every(r => /^[\s$€£]*-?[\d.,]+\s*%?$/.test(r[c] || ''))); body.append(el('table', {}, el('thead', {}, el('tr', {}, p.columns.map((c, i) => el('th', { class: num[i] ? 'num' : '' }, c)))), el('tbody', {}, p.rows.map(r => el('tr', {}, p.columns.map((_, i) => el('td', { class: num[i] ? 'num' : '' }, r[i] ?? ''))))))) }

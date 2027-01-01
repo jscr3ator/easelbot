@@ -8,7 +8,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms))
 const oneLine = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n)
 
 // Runs inside the page: the text and pictures on screen and how they look, so a circled spot can be described.
-const readView = () => {
+export const readView = () => {
   const out = []
   for (const e of document.body?.querySelectorAll('*') || []) {
     if (out.length >= 400) break

@@ -128,7 +128,7 @@ const acts = {
     if (!Object.hasOwn(topics, key)) return overview
     const result = [topics[key]]
     if (key === 'canvases') {
-      const boards = [...this.boards.boards.values()].filter(x => !x.archived && !x.helps && !x.hidden).sort((x, y) => y.updated - x.updated).slice(0, 30)
+      const boards = [...this.boards.boards.values()].filter(x => !x.archived && !x.helps && !x.hidden && !x.mind).sort((x, y) => y.updated - x.updated).slice(0, 30)
       result.push('This canvas: ' + JSON.stringify(b.title) + ', id ' + b.id, 'Canvases: ' + boards.map(x => `${JSON.stringify(x.title)} (${x.id})`).join(', '), 'Folders: ' + (this.boards.folders.map(f => f.name).join(', ') || 'none'))
     } else if (key === 'panels') {
       result.push('Panels on this canvas: ' + ((b.items || []).filter(x => x.panel).map(x => `${JSON.stringify(x.panel.title)}, ${x.panel.kind} (${x.id})${x.panel.kind === 'checklist' ? ': ' + x.panel.items.map(i => (i.done ? '[x] ' : '[ ] ') + i.text).join('; ') : ''}`).join(' | ') || 'none'))

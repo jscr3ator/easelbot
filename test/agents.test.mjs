@@ -31,6 +31,11 @@ test('an ACP program: its models, its plan, its steps, its files and its answer'
   const names = x.of('session.tool.input.started').map(e => e.name); assert.ok(names.includes('clay-shop_list_orders') && names.includes('write') && names.includes('edit') && names.includes('bash'), names.join()); assert.deepEqual(x.of('session.tool.called').find(e => e.input.limit)?.input, { limit: 5 })
   assert.ok(x.of('easelbot.plan').at(-1).items.every(i => i.state === 'completed')); assert.ok(x.of('session.step.ended').some(e => e.files.includes('index.html'))); assert.match(x.of('session.text.ended').at(-1).text, /Your shop page is ready/); assert.equal((await x.c.call('GET', `/api/session/${sid}/context/usage`)).data.window.measured, 4000)
 })
+test('the first message is enough to know the name of the model, and going on does not mix it up', async t => {
+  const x = speak(t); assert.deepEqual((await x.c.state()).models.map(m => m.name), ['Gemini']); const go = async (sid, s = 'just talk') => { const e = x.next('session.execution.succeeded'); await x.say(sid, s); await e }, names = async () => (await x.c.state()).models.map(m => m.name)
+  const sid = await x.start('large'); await go(sid); assert.deepEqual(await names(), ['Gemini (Small)', 'Gemini Large']); assert.deepEqual(x.of('easelbot.models'), [{ sessionID: sid, name: 'Gemini Large' }])
+  x.c.close(sid); await go(sid); assert.deepEqual(await names(), ['Gemini (Small)', 'Gemini Large'], 'the model of one canvas is not taken for the default'); const two = await x.start(); await go(two); assert.deepEqual(x.of('easelbot.models').at(-1), { sessionID: two, name: 'Gemini (Small)' })
+})
 test('two canvases never mix up their steps', async t => {
   const x = speak(t), a = await x.start(), b = await x.start(), done = new Promise(r => { let n = 0; const f = () => x.next('session.execution.succeeded').then(() => ++n === 2 ? r() : f()); f() }); await Promise.all([x.say(a, 'one'), x.say(b, 'two')]); await done; const ids = x.of('session.tool.called').map(e => [e.id, e.sessionID]); assert.equal(new Set(ids.map(i => i[0])).size, new Set(ids.map(i => i.join())).size); for (const [id, sid] of ids) assert.ok(id.startsWith(sid))
 })

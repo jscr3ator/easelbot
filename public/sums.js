@@ -1,0 +1,43 @@
+// Works out a small formula without ever running code: numbers, names, + - * / % ^, comparisons, && || ?: and a few functions.
+const fns = { sqrt: Math.sqrt, abs: Math.abs, min: Math.min, max: Math.max, round: (x, d = 0) => Math.round(x * 10 ** d) / 10 ** d, floor: Math.floor, ceil: Math.ceil, log: Math.log10, log10: Math.log10, log2: Math.log2, ln: Math.log, exp: Math.exp, pow: Math.pow, sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan, if: (a, b, c) => a ? b : c, mod: (a, b) => ((a % b) + b) % b, clamp: (x, a, b) => Math.max(a, Math.min(b, x)), sign: Math.sign }, fixed = { pi: Math.PI, PI: Math.PI, e: Math.E }
+const ranks = [['||'], ['&&'], ['==', '!='], ['<=', '>=', '<', '>'], ['+', '-'], ['*', '/', '%']]
+const does = { '||': (a, b) => +(!!a || !!b), '&&': (a, b) => +(!!a && !!b), '==': (a, b) => +(a === b), '!=': (a, b) => +(a !== b), '<=': (a, b) => +(a <= b), '>=': (a, b) => +(a >= b), '<': (a, b) => +(a < b), '>': (a, b) => +(a > b), '+': (a, b) => a + b, '-': (a, b) => a - b, '*': (a, b) => a * b, '/': (a, b) => a / b, '%': (a, b) => a % b }
+/** A formula as a function of named values. Throws when it can not be read. */
+export function sum(text) {
+  const t = String(text).replace(/Math\./g, '').replace(/\*\*/g, '^').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/={3}/g, '==').match(/\d+\.?\d*(?:e[+-]?\d+)?|\.\d+|[a-z_]\w*|&&|\|\||[<>=!]=|[-+*/%^()<>?:,!]/gi) || []; if (t.join('') !== String(text).replace(/Math\./g, '').replace(/\*\*/g, '^').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/={3}/g, '==').replace(/\s+/g, '') || t.length > 400) throw new Error('unreadable formula')
+  let i = 0; const need = c => { if (t[i++] !== c) throw new Error('unreadable formula') }
+  const pick = () => { const c = level(0); if (t[i] !== '?') return c; i++; const a = pick(); need(':'); const b = pick(); return v => c(v) ? a(v) : b(v) }
+  const level = n => { if (n === ranks.length) return sign(); let a = level(n + 1); while (ranks[n].includes(t[i])) { const f = does[t[i++]], l = a, r = level(n + 1); a = v => f(l(v), r(v)) } return a }
+  const sign = () => { if (t[i] === '-') { i++; const a = sign(); return v => -a(v) } if (t[i] === '+') { i++; return sign() } if (t[i] === '!') { i++; const a = sign(); return v => +!a(v) } return power() }
+  const power = () => { const a = one(); if (t[i] !== '^') return a; i++; const b = sign(); return v => a(v) ** b(v) }
+  const one = () => { const c = t[i++]; if (c === '(') { const a = pick(); need(')'); return a } if (/^[\d.]/.test(c || '')) { const n = Number(c); return () => n } if (!/^[a-z_]/i.test(c || '')) throw new Error('unreadable formula')
+    if (t[i] === '(') { const f = Object.hasOwn(fns, c) && fns[c]; if (!f) throw new Error('unknown ' + c); i++; const l = []; if (t[i] !== ')') do l.push(pick()); while (t[i] === ',' && ++i); need(')'); return v => f(...l.map(a => a(v))) }
+    return v => { if (Object.hasOwn(v, c)) return Number(v[c]); if (Object.hasOwn(fixed, c)) return fixed[c]; throw new Error('unknown ' + c) } }
+  const all = pick(); if (i !== t.length) throw new Error('unreadable formula'); return v => Number(all(v))
+}
+const money = /^[$€£¥₹₩]$|^(C|A|US|NZ|HK)\$$/
+/** A number the way people write it. */
+export function nice(n, unit = '', tight) {
+  if (!Number.isFinite(n)) return '–'; const a = Math.abs(n), u = unit === 'x' ? '×' : String(unit || ''), m = money.test(u); let s
+  if (tight && a >= 1e4) s = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(a); else s = a.toLocaleString('en', { maximumFractionDigits: m ? a < 100 && a % 1 ? 2 : 0 : a >= 1000 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : 4, ...(m && a < 100 && a % 1 && { minimumFractionDigits: 2 }) })
+  return (n < 0 ? '−' : '') + (m ? u + s : s + (u === '%' || u === '°' || u === '×' ? u : u ? ' ' + u : ''))
+}
+const greek = 'alpha:α beta:β gamma:γ delta:δ epsilon:ε varepsilon:ε zeta:ζ eta:η theta:θ iota:ι kappa:κ lambda:λ mu:μ nu:ν xi:ξ pi:π rho:ρ sigma:σ tau:τ phi:φ varphi:φ chi:χ psi:ψ omega:ω Gamma:Γ Delta:Δ Theta:Θ Lambda:Λ Pi:Π Sigma:Σ Phi:Φ Psi:Ψ Omega:Ω hbar:ℏ ell:ℓ infty:∞ partial:∂ nabla:∇ emptyset:∅ degree:° circ:∘ prime:′'.split(' ')
+const marks = 'times:× cdot:· div:÷ pm:± mp:∓ leq:≤ le:≤ geq:≥ ge:≥ neq:≠ ne:≠ approx:≈ equiv:≡ sim:∼ propto:∝ to:→ rightarrow:→ Rightarrow:⇒ implies:⇒ iff:⇔ leftarrow:← in:∈ notin:∉ subset:⊂ subseteq:⊆ cup:∪ cap:∩ forall:∀ exists:∃ ldots:… cdots:⋯ dots:… sum:∑ prod:∏ int:∫ oint:∮ mid:| vert:| perp:⊥ parallel:∥ angle:∠ therefore:∴ land:∧ lor:∨ neg:¬ langle:⟨ rangle:⟩ quad:  qquad:   lbrace:{ rbrace:}'.split(' ')
+const names = new Map(greek.map(x => x.split(':'))), signs = new Map(marks.map(x => [x.slice(0, x.indexOf(':')), x.slice(x.indexOf(':') + 1)])), ns = 'http://www.w3.org/1998/Math/MathML'
+/** An equation in LaTeX as real maths the browser draws. */
+export function equation(src) {
+  const t = String(src).replace(/^\s*(\$\$?|\\\[|\\\()|(\$\$?|\\\]|\\\))\s*$/g, '').match(/\\[a-zA-Z]+|\\.|\d+(?:[.,]\d+)*|\s+|[\s\S]/g) || [], M = (n, ...k) => { const e = document.createElementNS(ns, n); e.append(...k); return e }; let i = 0
+  const skip = () => { while (/^\s+$/.test(t[i] || '')) i++ }, group = () => { skip(); if (t[i] === '{') { i++; const r = row('}'); i++; return r } return atom() || M('mrow') }
+  const raw = () => { skip(); let s = ''; if (t[i] === '{') { i++; let d = 1; while (i < t.length) { if (t[i] === '{') d++; if (t[i] === '}' && !--d) break; s += t[i++] } i++ } return s }
+  const grid = () => { const kind = raw().replace('*', ''); if (kind === 'array') raw(); const rows = [[]]; for (;;) { const c = row('&', '\\\\', '\\end'); rows.at(-1).push(c); const x = t[i++]; if (x === '&') continue; if (x === '\\\\') { rows.push([]); continue } if (x === '\\end') raw(); break } const b = { pmatrix: '()', bmatrix: '[]', vmatrix: '||', cases: '{ ' }[kind]; const tab = M('mtable', ...rows.filter(r => r.length > 1 || r[0]?.childNodes.length).map(r => M('mtr', ...r.map(c => M('mtd', c))))); if (/cases|align/.test(kind)) tab.setAttribute('columnalign', kind === 'cases' ? 'left left' : 'right left'); return b ? M('mrow', M('mo', b[0]), tab, ...(b[1] === ' ' ? [] : [M('mo', b[1])])) : tab }
+  const atom = () => {
+    skip(); const c = t[i++]; if (c === undefined) return null; if (c === '{') { const r = row('}'); i++; return r } if (/^\d/.test(c)) return M('mn', c); if (/^[a-zA-Z]$/.test(c)) return M('mi', c)
+    if (c[0] === '\\') { const n = c.slice(1)
+      if (/^[dt]?frac$/.test(n)) return M('mfrac', group(), group()); if (n === 'sqrt') { skip(); if (t[i] === '[') { i++; const d = row(']'); i++; return M('mroot', group(), d) } return M('msqrt', group()) }
+      if (/^(text|mathrm|textbf|textit|operatorname|mbox)$/.test(n)) return M(n === 'operatorname' ? 'mi' : 'mtext', raw()); if (/^(mathbf|mathbb|mathcal|boldsymbol|mathit|displaystyle|boxed)$/.test(n)) return n === 'displaystyle' ? M('mrow') : group(); if (/^(vec|hat|bar|overline|dot|tilde)$/.test(n)) return M('mover', group(), M('mo', { vec: '→', hat: '^', bar: '‾', overline: '‾', dot: '˙', tilde: '~' }[n])); if (n === 'underbrace') return group()
+      if (n === 'left' || n === 'right') { skip(); const b = t[i++]; return b === '.' ? M('mrow') : M('mo', { '\\{': '{', '\\}': '}', '\\|': '‖' }[b] || signs.get(b?.slice(1)) || b || '') } if (n === 'begin') return grid(); if (/^(sin|cos|tan|cot|sec|csc|ln|log|exp|lim|max|min|det|arcsin|arccos|arctan|sinh|cosh|tanh|gcd|mod)$/.test(n)) return M('mi', n); if (names.has(n)) return M('mi', names.get(n)); if (signs.has(n)) return /quad/.test(n) ? M('mtext', '\u2003') : M('mo', signs.get(n)); if (/^[,;:! ]$/.test(n)) return M('mtext', n === '!' ? '' : '\u2009'); return /^[{}%$#&_|]$/.test(n) ? M('mo', n === '|' ? '‖' : n) : M('mtext', n) }
+    return M('mo', c === '-' ? '−' : c === '*' ? '·' : c) }
+  const row = (...end) => { const r = M('mrow'); for (;;) { skip(); if (i >= t.length || end.includes(t[i])) break; let a = atom(); if (!a) break; let up, down; for (;;) { skip(); if (t[i] === '^' && !up) { i++; up = group() } else if (t[i] === '_' && !down) { i++; down = group() } else if (t[i] === "'" ) { i++; up = M('mo', '′') } else break } const big = /^[∑∏]$|^lim$|^max$|^min$/.test(a.textContent); if (up && down) a = M(big ? 'munderover' : 'msubsup', a, down, up); else if (up) a = M(big ? 'mover' : 'msup', a, up); else if (down) a = M(big ? 'munder' : 'msub', a, down); r.append(a) } return r }
+  const m = M('math'); m.setAttribute('display', 'block'); while (i < t.length) { m.append(row()); if (i < t.length) i++ } return m
+}

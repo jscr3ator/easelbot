@@ -10,6 +10,10 @@ export const shotOf = b => { const f = b?.frames?.at(-1); return f ? f.shot || f
 /** A page this agent made next to the start page, as it looked when it last opened it. The start page is on the canvas already. */
 export const ownPage = b => (b?.turns || []).flatMap(t => t.undone ? [] : t.trail || []).findLast(c => { if (!local(c) || !c.shot) return false; try { return !/^\/(index\.html?)?$/.test(new URL(c.url).pathname) } catch { return false } })
 /** The newest picture of what an agent makes: its own page, unless the start page changed after it. */
+/** Whether it made a page of its own, opened or not. The start page belongs to everyone, so it does not count. */
+export const madePage = b => !!ownPage(b) || (b?.frames || []).some(f => (f.files || []).some(n => /\.html?$/i.test(n) && !/(^|[\\/])index\.html?$/i.test(n)) && !b.turns?.find(t => t.id === f.turn)?.undone)
+/** The tool it uses now says more than a picture from before, but never hides a page it made. */
+export const toolFirst = (b, last, pic) => !!last && !madePage(b) && ['tool', 'run'].includes(last.card?.kind) && last.at > (pic?.at || 0)
 export const madeOf = b => { const p = ownPage(b), f = b?.frames?.at(-1); return p && (!f || p.at > f.at || !f.files?.length) ? p.shot : shotOf(b) }
 /** What to show when there is no picture: what the program printed, or else the document it wrote. Never program code: most people here do not read that. */
 export const sheetIn = (c, dir) => { const ran = c?.kind === 'run' && (c.screen || c.tried || /^Tried out/.test(tell(c, dir)?.say || '')), t = ran ? Array.isArray(c.screen) && c.screen.length ? c.screen.map(l => typeof l === 'string' ? l : (l || []).map?.(x => x.text ?? x.t ?? x[0] ?? '').join('') ?? '').join('\n') : c.out : c?.kind === 'file' && c.op !== 'read' && /\.(md|txt|csv)$/i.test(c.path || '') ? c.text : ''; const s = typeof t === 'string' ? t.replace(/\u001b\[[\d;?]*[a-zA-Z]/g, '').trim() : ''; return s && s !== '(nothing)' ? { ran, text: s.slice(0, 1600), name: ran ? 'What it prints' : String(c.path || '').split('/').pop() } : null }

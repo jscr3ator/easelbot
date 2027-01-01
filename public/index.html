@@ -2,12 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Easelbot</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css">
+<title>Easelbot</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/notebot.css"><link rel="stylesheet" href="/talk.css"><link rel="stylesheet" href="/addons.css"><link rel="stylesheet" href="/askbot.css">
 </head>
 <body class="empty">
 <section id="home">
-  <header><span class="brand"><img src="/icon.svg" alt="" width="28" height="28"><b>Easelbot</b></span><span class="grow"></span><span class="who"></span><button class="btn main" id="fresh" hidden></button><button class="btn" id="mine" hidden>My computers</button><button class="ic" id="home-menu" aria-haspopup="menu" aria-label="Menu" title="Agents, setup, sharing"></button></header>
-  <div class="hero"><h1>What are we making?</h1><p>Describe it, then watch it happen. Circle anything you don’t like.</p><div id="slot"></div><div id="starts" role="group" aria-label="Ideas to start from"></div></div>
+  <header><span class="brand"><img src="/icon.svg" alt="" width="28" height="28"><b>Easelbot</b></span><div class="bots" role="group" aria-label="Easelbot or Askbot" hidden><i></i><button type="button" id="to-ease" aria-pressed="true">Easelbot</button><button type="button" id="to-ask" aria-pressed="false">Askbot</button></div><button type="button" id="to-add" hidden></button><button type="button" id="to-talk" hidden></button><button type="button" id="to-note" hidden></button><span class="grow"></span><span class="who"></span><button class="btn main" id="fresh" hidden></button><button class="btn" id="mine" hidden>My computers</button><button class="ic" id="home-menu" aria-haspopup="menu" aria-label="Menu" title="Agents, setup, sharing"></button></header>
+  <div class="hero"><h1>What are we making?</h1><p>Describe it, then watch it happen. Circle anything you don’t like.</p><div id="slot"></div><div id="starts" role="group" aria-label="Ideas to start from"></div><div id="add-starts" role="group" aria-label="Ideas for add-ons" hidden></div></div>
+  <section id="addons" aria-label="Your add-ons" hidden><div id="add-list"></div><p id="add-none">What you make shows up here. Pages open on their own, cards go on your canvases.</p></section>
   <section id="joined" aria-label="Shared with you" hidden></section>
   <section id="first" aria-label="Get started" hidden></section>
   <div id="below"><div class="row-v"><nav id="chips" aria-label="Folders"></nav><label id="find"><span data-i="search"></span><input id="q" type="search" placeholder="Search" aria-label="Search projects" autocomplete="off"></label><button class="chip2 look" id="look-all" aria-haspopup="menu"></button></div><div id="tiles"></div><p id="none"></p></div>
@@ -24,7 +25,7 @@
     <button id="title" title="Rename"></button>
     <button class="chip2 look" id="look-one" aria-haspopup="menu"></button><button class="chip2" id="past" hidden></button><button class="chip2" id="goal-now" hidden></button>
     <span class="grow"><span id="speed" hidden role="img" aria-label="AI writing speed"><svg width="28" height="14" aria-hidden="true"><polyline fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg><span aria-hidden="true"></span></span></span>
-    <button class="btn slim" id="keep" hidden>Keep this one</button>
+    <button type="button" id="add-say" hidden></button><button class="btn slim main" id="add-keep" hidden></button><button class="btn slim" id="keep" hidden>Keep this one</button>
     <span class="who"></span><button class="btn slim main" id="fresh-top" hidden></button><button class="btn slim" id="share">Share</button>
     <button class="ic solo" id="more" aria-label="More" title="More"></button>
   </header>
@@ -64,6 +65,7 @@
   <div id="look" role="dialog" aria-modal="true" aria-label="Picture" hidden></div>
   <aside id="view" aria-label="Viewer" hidden><header><div id="view-t"></div><button class="ic" id="view-x" aria-label="Close" title="Close"></button></header><div id="view-b"></div></aside>
 </main>
+<section id="add-page" aria-label="Add-on" hidden></section>
 <div id="sheet" role="dialog" aria-modal="true" hidden></div>
 <section id="newer" aria-label="New version" aria-live="polite" hidden></section>
 <div id="toast" role="status"></div>

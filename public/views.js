@@ -37,8 +37,8 @@ export function makeViews({ $, api, live = () => null, store, cur, boards, selec
   }
   const available = v => v.id !== 'studio' || !document.body.matches('.guest,.away')
   const groupsHere = () => fit(!home()).map(g => ({ ...g, list: g.list.filter(available) }))
-  const home = () => !cur(), key = () => home() ? 'viewAll' : 'viewOne', first = () => home() ? 'grid' : 'canvas', now = () => { if (ways().chatting()) return home() ? 'grid' : 'chat'; const v = every.find(v => v.id === store[key()]); return v && available(v) && (v.scope === 'both' || v.scope === (home() ? 'all' : 'one')) ? v.id : first() }
-  const about = () => { const b = cur(); return { b, list: b ? [b] : [...boards.values()].filter(b => !b.helps && !b.archived), boards, go: (id, view) => view === 'canvas' && id === b?.id ? go(view) : select(id), api, live: live(), see, tell, about: aim, dark: isDark() } }
+  const home = () => !cur(), key = () => home() ? 'viewAll' : 'viewOne', first = () => home() ? 'grid' : 'canvas', now = () => { if (document.body.classList.contains('talking')) return first(); if (ways().chatting()) return home() ? 'grid' : 'chat'; const v = every.find(v => v.id === store[key()]); return v && available(v) && (v.scope === 'both' || v.scope === (home() ? 'all' : 'one')) ? v.id : first() }
+  const about = () => { const b = cur(); return { b, list: b ? [b] : [...boards.values()].filter(b => !b.helps && !b.mind && !b.archived), boards, go: (id, view) => view === 'canvas' && id === b?.id ? go(view) : select(id), api, live: live(), see, tell, about: aim, dark: isDark() } }
   const shut = () => { clearTimeout(timer); timer = 0; try { open?.it?.close() } catch (e) { console.error(e) } open = null; pane.replaceChildren(); pane.hidden = true }
   /** Puts the view that belongs here on the screen, and gives it the news at most four times a second. */
   async function sync() {

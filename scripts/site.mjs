@@ -25,13 +25,13 @@ function render(home, name, fragment) {
     { '@type': 'ListItem', position: 2, name: labels[name], item: url }
   ] }]
   const content = body.replace(/<!-- video ([a-z0-9-]+) -->/g, (_, id) => {
-    const { caption, description, duration, date = '2026-12-24T12:00:00Z', size: [w, h] = [1280, 720] } = meta.videos[id]
+    const { caption, description, duration, date = '2026-12-24T12:00:00Z', size: [w, h] = [1280, 720], note = 'Real run. Waiting time sped up.', sound } = meta.videos[id]
     const poster = `/home/v/${id}.webp`, src = `/film/${id}.mp4`
     graph.push({ '@type': 'VideoObject', name: caption, description, thumbnailUrl: origin + poster,
       contentUrl: origin + src, uploadDate: date, duration })
     return `<figure>
 <video muted loop playsinline preload="none" controls poster="${poster}" src="${src}" width="${w}" height="${h}" aria-label="${escape(caption)}"></video>
-<figcaption><button class="pill" type="button" hidden>Play</button><span>${escape(caption)}<small>Real run. Waiting time sped up.</small></span></figcaption>
+<figcaption><button class="pill" type="button" hidden>Play</button><span>${escape(caption)}<small>${escape(note)}</small></span>${sound ? '<button class="pill sound" type="button" hidden>Watch with sound</button>' : ''}</figcaption>
 </figure>`
   })
   const data = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replaceAll('<', '\\u003c')
@@ -80,7 +80,7 @@ export function versions(front) {
 }
 function updates(front) {
   const all = versions(front), now = all.find(v => !v.phone), day = v => `<time datetime="${v.date.slice(0, 10)}">${new Date(v.date).toLocaleDateString('en-US', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' })}</time>`
-  const videos = Object.fromEntries(all.filter(v => v.video).map(v => [v.video, { caption: `What’s new in Easelbot ${v.name}`, description: v.about, duration: `PT${v.seconds}S`, date: v.date.replace(/Z$/, ':00Z') }]))
+  const videos = Object.fromEntries(all.filter(v => v.video).map(v => [v.video, { caption: `What’s new in Easelbot ${v.name}`, description: v.about, duration: `PT${v.seconds}S`, date: v.date.replace(/Z$/, ':00Z'), ...(v.note && { note: v.note }), ...(v.sound && { sound: true }) }]))
   const link = v => `https://github.com/jscr3ator/easelbot/releases/tag/${v.phone ? 'android-' : ''}v${v.number}`
   return `<!--${JSON.stringify({ title: `What’s new in Easelbot ${now.number}: updates`, description: `${now.about} Read what changed in every version of Easelbot.`, related: ['why', 'use-cases', 'live-tool-calls'], videos })}-->
 <section class="intro wide" id="${now.id}">

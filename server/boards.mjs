@@ -184,7 +184,7 @@ export class Boards {
   /** The parts it said it will go through. Said again, it keeps where it was. */
   planned(b, t, text) { const l = planIn(text); if (!l || !t || JSON.stringify(l) === JSON.stringify(t.plan?.map(p => p.text))) return; const was = t.plan; t.plan = l.map((text, i) => ({ text, state: i ? 'next' : 'now' })); const at = t.stages?.at(-1)?.text; if (was) for (const p of [...was.filter(p => p.state !== 'next').map(p => p.text), at].filter(Boolean)) moveOn(t.plan, p); this.touch(b) }
   think(b, text, fresh, spoken) {
-    const l = this.live.get(b.id); if (!l) return; if (fresh) l.heard = 0; else if (spoken && /\n/.test(text)) { this.planned(b, b.turns.at(-1), ((l.thought || '') + text).replace(/[^\n]*$/, '')); const all = stagesIn(((l.thought || '') + text).replace(/[^\n]*$/, '')); if (all.length > (l.heard || 0)) { l.heard = all.length; this.stage(b, all.at(-1), '', true) } } l.thought = ((fresh ? '' : l.thought || '') + text).slice(-1600); this.tickLive(b) }
+    const l = this.live.get(b.id); if (!l) return; if (b.pen && (spoken || fresh)) l.said = fresh ? '' : ((l.said || '') + text).slice(0, 12000); if (fresh) l.heard = 0; else if (spoken && /\n/.test(text)) { this.planned(b, b.turns.at(-1), ((l.thought || '') + text).replace(/[^\n]*$/, '')); const all = stagesIn(((l.thought || '') + text).replace(/[^\n]*$/, '')); if (all.length > (l.heard || 0)) { l.heard = all.length; this.stage(b, all.at(-1), '', true) } } l.thought = ((fresh ? '' : l.thought || '') + text).slice(-1600); this.tickLive(b) }
   /* ----- the agent's visible browser ----- */
   watch(i, send) { // someone has this canvas open
     this.get(i); const set = this.watchers.get(i) || new Set(); this.watchers.set(i, set); set.add(send); const x = this.exts?.get(i), s = (x && !x.closed ? x : this.browsers.get(i))?.state(); if (s?.cast) send({ type: 'now', ...s }); return () => set.delete(send)
@@ -368,7 +368,7 @@ export class Boards {
     if (dir === homedir() || dir === resolve('/')) throw bad('Pick a project folder, not your whole home folder.'); return dir
   }
   own(b) { return b.dir.startsWith(join(this.home, 'projects') + sep) }
-  async create({ text, model, dir, folder, think, mode, attached, trust, goal, skills, agent, group, from, hidden, helps, team, who, look, extra = '' }) {
+  async create({ text, model, dir, folder, think, mode, attached, trust, goal, skills, agent, group, from, hidden, helps, mind, pen, addon, team, who, look, extra = '', blank }) {
     this.looks?.words(look)
     const one = !helps && !group && !team ? this.crew?.choose(who, text) : null; if (one?.agent.model) { model = one.agent.model; if (one.agent.think) think = one.agent.think }
     text = str(text, 20000, 'The message'); for (const a of Array.isArray(attached) ? attached : []) if (typeof a?.upload === 'string') this.uploads.find(a.upload) // before anything is made
@@ -381,12 +381,15 @@ export class Boards {
     }
     const undone = () => { if (fresh && readdirSync(dir).every(f => f === '.git')) rmSync(dir, { recursive: true, force: true, maxRetries: 9, retryDelay: 100 }) } // a start that failed leaves nothing behind
     const { data: s } = await this.oc.call('POST', '/api/session', { location: { directory: dir }, ...(model && { model }) }).catch(e => { undone(); throw e })
-    const b = { id: id(), sessionID: s.id, title: this.programs?.of(model?.providerID) ? shortName(text) : text.split('\n')[0].slice(0, 60), dir, model: model || null, think: levelLike(think) ? think : 'low', mode: mode === 'plan' ? 'plan' : 'make', folder: folder || null, pinned: false, plan: 3, items: [], trust: ['careful', 'free'].includes(trust) ? trust : 'normal', ...(group && { group }), ...(from && { from }), ...(hidden && { hidden }), ...(helps && { helps }), view: /\b(phone|mobile|iphone|android)[- ]?(style |sized? )?(app|screen|game|site|page)\b|\b(app|page|game) for (my |a |the )?(phone|iphone|android)/i.test(text) ? 'phone' : 'desktop', previewURL: null, created: Date.now(), updated: Date.now(), status: 'idle', turns: [], frames: [], notes: [], asks: [] }
+    const b = { id: id(), sessionID: s.id, title: this.programs?.of(model?.providerID) ? shortName(text) : text.split('\n')[0].slice(0, 60), dir, model: model || null, think: levelLike(think) ? think : 'low', mode: mode === 'plan' ? 'plan' : 'make', folder: folder || null, pinned: false, plan: 3, items: [], trust: ['careful', 'free'].includes(trust) ? trust : 'normal', ...(group && { group }), ...(from && { from }), ...(hidden && { hidden }), ...(helps && { helps }), ...(mind && { mind }), ...(pen && { pen }), ...(addon && { addon }), view: /\b(phone|mobile|iphone|android)[- ]?(style |sized? )?(app|screen|game|site|page)\b|\b(app|page|game) for (my |a |the )?(phone|iphone|android)/i.test(text) ? 'phone' : 'desktop', previewURL: null, created: Date.now(), updated: Date.now(), status: 'idle', turns: [], frames: [], notes: [], asks: [] }
     this.boards.set(b.id, b); this.bySession.set(s.id, b.id)
-    try { await this.prompt(b.id, text, creationText(this.own(b), model, extra), attached, { goal, skills, agent, team, who: group ? undefined : who, look }); return b } catch (e) {
+    if (blank) { this.touch(b, true); return b } // Talk opens a canvas before there is anything to ask
+    try { await this.prompt(b.id, text, addon ? extra : creationText(this.own(b), model, extra), attached, { goal, skills, agent, team, who: group ? undefined : who, look }); return b } catch (e) {
       await this.remove(b.id).catch(() => {}); undone(); throw e
     }
   }
+  /** Asked by voice. The first request on an empty canvas gives it its name. */
+  async ask(i, text, extra) { const b = this.get(i); if (b.turns.length) return this.prompt(i, text, extra); const was = b.title; b.title = this.programs?.of(b.model?.providerID) ? shortName(text) : text.split('\n')[0].slice(0, 60); try { await this.prompt(i, text, creationText(this.own(b), b.model, extra)) } catch (e) { b.title = was; this.touch(b); throw e } }
   /** What a model is called, for people. */
   nameOf(m) { return m ? this.models?.find(x => x.id === m.id && x.providerID === m.providerID)?.name || String(m.id) : '' }
   /** Sets the reasoning level picked for this one message, or for the canvas, or the nearest one this model has. */
@@ -437,7 +440,7 @@ export class Boards {
   }
   keepShot(data) { const shot = id(16); writeFileSync(join(this.home, 'shots', shot + '.png'), data); return shot }
   async prompt(i, text, extra = '', attached, { goal, skills, agent, by, team, who, look, about, think, aside } = {}) {
-    const b = this.get(i); this.free(b); this.mine(by, b.model); if (team && !b.helps && b.mode !== 'plan') extra += teamRequest(this.crew?.roster()); else if (!b.helps && b.mode !== 'plan' && delegates(text)) extra += delegateRequest; if (/^!\s*\S/.test(text || '')) return this.shell(b, text.trim().slice(1).trim())
+    const b = this.get(i); this.free(b); this.mine(by, b.model); if (team && !b.helps && b.mode !== 'plan') extra += teamRequest(this.crew?.roster()); else if (!b.helps && b.mode !== 'plan' && delegates(text)) extra += delegateRequest; if (b.addon && b.turns.length && by?.id !== 'easelbot') extra += '\n\n(An Easelbot add-on: only index.html and addon.json change. easel.md has the kit.)'; if (/^!\s*\S/.test(text || '')) return this.shell(b, text.trim().slice(1).trim())
     const a = this.attach(b, attached); text = str(text || (a.pics.length ? 'Have a look at this.' : ''), 20000, 'The message'); await this.settleUndo(b)
     skills = (Array.isArray(skills) ? skills : []).filter(s => typeof s === 'string' && s.length < 200).slice(0, 10); agent = typeof agent === 'string' && agent.length < 100 ? agent : null
     let command = goal ? 'goal' : null, body = text; const m = !goal && text.match(/^\/([\w:.-]+)\s*([\s\S]*)$/); if (m && (await this.commands(b)).includes(m[1])) { command = m[1]; body = m[2] }
@@ -566,10 +569,10 @@ export class Boards {
   async settleUndo(b) { if (!b.turns.some(t => t.undone && !t.gone)) return; await this.oc.call('POST', `/api/session/${b.sessionID}/revert/commit`).catch(e => { if (e.status !== 404 && e.status !== 409) throw e }); for (const t of b.turns) if (t.undone) t.gone = true }
 
   /** The person's own things on the canvas: sticky notes and pictures. */
-  addItem(i, { x, y, text = '', upload, turn, talk }, by) {
+  addItem(i, { x, y, text = '', upload, turn, talk, addon }, by) {
     const b = this.get(i), u = upload && this.uploads.find(upload); if (!Number.isFinite(x) || !Number.isFinite(y)) throw bad('That spot could not be read.'); if ((b.items ??= []).length >= 200) throw bad('This canvas is full of notes. Remove a few first.')
     if (u && !u.shot) throw bad('Only pictures can go on the canvas. Attach other files to your message.')
-    const it = { id: id(), turn: b.turns.some(t => t.id === turn) ? turn : null, x: Math.round(x), y: Math.round(y), at: Date.now(), ...(by && { by }), ...(talk ? { talk: [{ id: id(), by, at: Date.now(), text: str(talk, 2000, 'The comment') }] } : u ? { shot: this.keepShot(readFileSync(u.file)), name: u.name, w: 320 } : { text: String(text).slice(0, 4000) }) }; b.items.push(it); this.touch(b); return it
+    const it = { id: id(), turn: b.turns.some(t => t.id === turn) ? turn : null, x: Math.round(x), y: Math.round(y), at: Date.now(), ...(by && { by }), ...(addon && (!by || by.id === 'owner') ? { panel: this.addons.panel(addon), w: this.addons.get(addon).live.width } : talk ? { talk: [{ id: id(), by, at: Date.now(), text: str(talk, 2000, 'The comment') }] } : u ? { shot: this.keepShot(readFileSync(u.file)), name: u.name, w: 320 } : { text: String(text).slice(0, 4000) }) }; b.items.push(it); this.touch(b); return it
   }
   /** One small change to a note that several people may be typing in. */
   typeNote(i, iid, ver, op) {
@@ -725,12 +728,14 @@ export class Boards {
     b.status = how === 'done' ? 'idle' : how; b.error = error || null; b.updated = Date.now(); b.took = run ? Date.now() - run.started : null; if (run && b.turns.at(-1)) b.turns.at(-1).took = Date.now() - run.started
     for (const c of b.turns.at(-1)?.trail || []) if (c.state === 'busy') c.state = how === 'done' ? 'ok' : 'failed'
     this.live.delete(b.id); this.touch(b); this.measure(b); if (b.goal?.state !== 'active') this.team?.over(b, how).catch(e => console.error('team:', e.message)); if (b.app && how === 'done' && (b.changedAt || 0) > (b.seenAt || 0)) this.capture(b)
+    if (b.addon) this.addons?.done(b, how).catch(e => console.error('add-on:', e.message))
     if (b.queue?.length) { if (how === 'done' && b.goal?.state !== 'active') await this.next(b); else if (how !== 'done') { b.held = how === 'failed' ? 'It ran into a problem, so this waits for you.' : 'You stopped it, so this waits for you.'; this.touch(b) } }
   }
   /** OpenCode closed by itself and is back. What was running is over, and it has to be told about the tools again. */
   restarted() { this.hooked.clear(); this.setup?.put.clear(); for (const b of this.boards.values()) { if (this.programs?.of(b.model?.providerID)) continue; b.asks = []; if (b.guarded) b.guarded = undefined; if (b.status === 'working') this.finish(b, 'failed', 'OpenCode closed by itself and was started again. Nothing you made is lost.') } }
 
   onEvent(e) {
+    if (this.askbot?.event(e)) return
     const d = e.data || {}, sid = d.sessionID || d.form?.sessionID
     if (e.type === 'session.created' && d.parentID && this.bySession.has(d.parentID)) { this.bySession.set(d.sessionID, this.bySession.get(d.parentID)); const p = this.boards.get(this.bySession.get(d.parentID)); if (p) this.guardrails(p, d.sessionID).catch(e => console.error(e.message)) }
     const b = sid && this.boards.get(this.bySession.get(sid)); if (!b) return
@@ -767,6 +772,10 @@ export class Boards {
     if (!main) return
     switch (e.type) {
       case 'easelbot.plan': if (turn && d.items?.length) { turn.todo = d.items.slice(0, 30).map(x => ({ text: cap(x.text, 160), state: /progress/.test(x.state) ? 'now' : /complete/.test(x.state) ? 'done' : 'next' })); this.touch(b) } return
+      case 'easelbot.models': { // a program said by itself what it runs on
+        if (main && turn && d.name && turn.ai !== d.name) { turn.ai = d.name; const h = b.helps && this.boards.get(b.helps)?.team?.find(h => h.board === b.id); if (h) { h.ai = d.name; this.touch(this.boards.get(b.helps)) } this.touch(b) }
+        if (d.name && this.nameOf(b.model) !== d.name) this.loadModels?.().catch(() => {}); return // reading the list again also tells the open pages
+      }
       case 'easelbot.draft': (this.writing ??= new Map()).set(b.id, { id: 'draft', raw: JSON.stringify({ path: String(d.path || ''), content: String(d.text || '').slice(0, 4e5) }) }); return this.tickLive(b)
       case 'session.renamed': if (!b.named && d.title) { b.title = d.title; this.touch(b) } return
       case 'session.execution.started':

@@ -59,7 +59,7 @@ export class Team {
       const copy = join(this.boards.home, 'copies', id()); try {
         const base = await this.turn(b, () => split(b.dir, copy)); h.base = base; const mates = made.filter(x => x !== h).map(x => x.name)
         const c = await this.boards.create({ text: parts[n].task, dir: copy, model: parts[n].model, think: parts[n].think, trust: b.trust, attached: n ? undefined : attached, helps: b.id, extra: assignment(h.name, mates, ask) + (parts[n].agent ? this.boards.crew.words(parts[n].agent) : '') })
-        h.board = c.id; c.title = h.name; c.named = true; if (h.state === 'start') h.state = 'run'; if (h.quit) await this.boards.stop(c.id).catch(() => {}); if (c.status !== 'working' && h.state === 'run') await this.over(c, c.status === 'idle' ? 'done' : c.status); this.boards.touch(c)
+        h.board = c.id; if (h.ai && c.turns?.at(-1)?.ai) h.ai = c.turns.at(-1).ai; c.title = h.name; c.named = true; if (h.state === 'start') h.state = 'run'; if (h.quit) await this.boards.stop(c.id).catch(() => {}); if (c.status !== 'working' && h.state === 'run') await this.over(c, c.status === 'idle' ? 'done' : c.status); this.boards.touch(c)
       } catch (e) { h.state = 'failed'; h.why = e.message; await drop(b.dir, copy).catch(() => {}); throw e } finally { this.boards.touch(b) }
     })); if (all.every(x => x.status === 'rejected')) { b.team = b.team.filter(h => !made.includes(h)); this.boards.touch(b); throw all[0].reason } if (batch) this.gather(b, batch); return made
   }

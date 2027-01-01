@@ -240,6 +240,7 @@ export function plainCommand(command = '', dir = '') {
     { const own = c.match(/(?:^|[;&|\n]\s*)(?:timeout\s+\S+\s+)?(?:\w+=\S+\s+)*(?:python3?|node|deno run|ruby|perl|php|bash|sh|lua|go run)\s+(?:-u\s+)?(?!-)([\w./-]+)\.(?:py|[mc]?js|ts|rb|pl|php|sh|lua|go)\b/)?.[1]; if (own && !/^(\/|\.\.|node_modules)/.test(own)) return step('try:' + own, 'play', `Tried out “${name(own).replace(/[-_.]+/g, ' ')}”`, `Trying out “${name(own).replace(/[-_.]+/g, ' ')}”`) }
     { const bin = c.match(/(?:^|[;&|\n]\s*)(?:timeout\s+\S+\s+)?(?:\w+=\S+\s+)*\.\/([\w-]+)(?=\s|$)/)?.[1] || (has(at('go\\s+run|cargo\\s+run')) && 'the program'); if (bin) return step('try:' + bin, 'play', bin === 'the program' ? 'Tried out the program' : `Tried out “${bin.replace(/[-_.]+/g, ' ')}”`, 'Trying it out') }
     if (has(at('python3?|node|deno|ruby|perl|php'))) return step('script', 'term', 'Tested an idea with a few lines of code', 'Testing an idea with a few lines of code', 'A quick try-out that is thrown away afterwards.')
+    const own = c.match(/^\s*MCP Tool ([\w-]+)/)?.[1]; if (own) return /brows|web|search|page|fetch/i.test(own) ? step('web', 'globe', 'Looked around on the web', 'Looking around on the web') : step('tool:' + own, 'puzzle', `Used ${own.replace(/[_-]+/g, ' ')}`, `Using ${own.replace(/[_-]+/g, ' ')}`) // how Antigravity names its own tools
     const what = c.trim().replace(/^cd\s+\S+\s*(&&|;)\s*/, '').replace(/^(?:timeout\s+\S+\s+|\w+=\S+\s+)*/, '').match(/^[\w./+-]+/)?.[0]; return step('run', 'term', what ? `Used the “${name(what)}” command` : 'Ran a command on your computer', what ? `Using the “${name(what)}” command` : 'Running a command on your computer')
   }
   let s = main(); const also = []
@@ -358,7 +359,7 @@ export function research(trail = []) {
   }
   return out
 }
-const pageStuff = /\.(html?|css|scss|less|m?jsx?|cjs|tsx?|vue|svelte|astro|map|woff2?|ttf|otf)$/i, chores = /(^|\/)(\.|node_modules\/|dist\/|__pycache__\/)|(^|\/)(package(-lock)?|tsconfig|jsconfig|components|manifest)\.json$|\.lock$|lock\.ya?ml$|(^|\/)(go\.(mod|sum)|Cargo\.toml|requirements\.txt|pyproject\.toml)$/
+const pageStuff = /\.(html?|css|scss|less|m?jsx?|cjs|tsx?|vue|svelte|astro|map|woff2?|ttf|otf)$/i, chores = /(^|\/)(\.|node_modules\/|dist\/|__pycache__\/)|(^|\/)(package(-lock)?|tsconfig|jsconfig|components|manifest|addon)\.json$|\.lock$|lock\.ya?ml$|(^|\/)(go\.(mod|sum)|Cargo\.toml|requirements\.txt|pyproject\.toml)$/
 /** Files worth showing by themselves. Next to a page, its own code and pictures are left out: they are already in the picture. */
 export const madeFiles = (files = [], page) => [...new Set(files)].filter(f => !chores.test(f) && !(page && (pageStuff.test(f) || picture.test(f))))
 

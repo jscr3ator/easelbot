@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { HEAD, place, plan } from '../public/layout.js'
 import { onPic } from '../public/cursors.js'
-import { madeOf, ownPage } from '../public/now.js'
+import { madeOf, madePage, ownPage, toolFirst } from '../public/now.js'
 import { Boards } from '../server/boards.mjs'
 
 const board = (extra = {}) => ({
@@ -97,4 +97,15 @@ test('an agent that made a page of its own is shown with that page', () => {
   assert.equal(madeOf(b([page('http://127.0.0.1:4000/diner.html', 3)])), 's3', 'a later picture of an untouched start page does not hide it')
   assert.equal(madeOf(b([page('http://127.0.0.1:4000/diner.html', 3)], { files: ['index.html'] })), 'start', 'but one it changed does')
   assert.equal(ownPage({ turns: [{ undone: true, trail: [page('http://127.0.0.1:4000/diner.html', 3)] }] }), undefined); assert.equal(ownPage(undefined), undefined)
+})
+test('an agent that made a page keeps its window when the team is done, also if it never opened the page', () => {
+  const b = (files, extra = {}) => ({ turns: [{ id: 't', trail: [], ...extra }], frames: [{ id: 'f', turn: 't', files }] })
+  assert.ok(madePage(b(['win95.html']))); assert.ok(madePage(b(['pages/shop.HTML', 'a.css']))); assert.ok(madePage(b(['index.html', 'about.html'])))
+  assert.ok(!madePage(b(['index.html']))); assert.ok(!madePage(b(['shop/index.html']))); assert.ok(!madePage(b(['app.js']))); assert.ok(!madePage(b(['win95.html'], { undone: true }))); assert.ok(!madePage(undefined)); assert.ok(!madePage({ turns: [] }))
+})
+
+test('a tool used after the page was made does not hide the page', () => {
+  const made = { turns: [], frames: [{ id: 'a', at: 5, files: ['win95.html'] }] }, none = { turns: [], frames: [] }, step = (kind, at) => ({ at, card: { kind } })
+  assert.equal(toolFirst(made, step('tool', 9), made.frames[0]), false); assert.equal(toolFirst(made, step('run', 9), made.frames[0]), false)
+  assert.equal(toolFirst(none, step('run', 9), null), true); assert.equal(toolFirst(none, step('tool', 9), { at: 12 }), false); assert.equal(toolFirst(none, step('file', 9), null), false); assert.equal(toolFirst(none, undefined, null), false)
 })

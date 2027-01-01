@@ -78,7 +78,7 @@ const readElements = () => {
     const r = e.getBoundingClientRect(); if (r.width < 4 || r.height < 4) continue
     const s = getComputedStyle(e); if (s.visibility === 'hidden' || s.opacity === '0') continue
     const sel = name(e); if (seen.has(sel)) continue; seen.add(sel)
-    out.push({ sel, tag: e.tagName.toLowerCase(), text: (e.innerText || e.alt || e.placeholder || '').trim().replace(/\s+/g, ' ').slice(0, 90), x: Math.round(r.x + scrollX), y: Math.round(r.y + scrollY), w: Math.round(r.width), h: Math.round(r.height) })
+    out.push({ sel, ...(s.backgroundColor !== 'rgba(0, 0, 0, 0)' ? { bg: s.backgroundColor } : [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()) && { fg: s.color }), tag: e.tagName.toLowerCase(), text: (e.innerText || e.alt || e.placeholder || '').trim().replace(/\s+/g, ' ').slice(0, 90), x: Math.round(r.x + scrollX), y: Math.round(r.y + scrollY), w: Math.round(r.width), h: Math.round(r.height) })
   }
   return out
 }

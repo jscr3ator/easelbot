@@ -1,0 +1,38 @@
+// Askbot: reading an answer while it is being written, what is let through, and formulas that are never run as code.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Askbot, mend, partly, pull, tidy } from '../server/askbot.mjs'
+import { nice, sum } from '../public/sums.js'
+const wait = async f => { for (let i = 0; i < 200; i++) { if (f()) return; await new Promise(r => setTimeout(r, 10)) } throw new Error('never happened') }
+test('each visual is read as soon as it is whole', () => {
+  const a = '{"t":"answer","text":"Say \\"hi\\" {now}"}\n', b = '{"t":"text","text":"x"}'; let r = pull(a + b.slice(0, 12)); assert.equal(r.out.length, 1); assert.equal(r.out[0].text, 'Say "hi" {now}'); assert.equal(r.open, b.slice(0, 12)); r = pull(a + b, r.at); assert.deepEqual(r.out, [{ t: 'text', text: 'x' }])
+  assert.equal(partly('{"t":"answer","text":"Half a sen'), 'Half a sen'); assert.equal(partly('{"t":"answer","text":"Ends in \\'), 'Ends in '); assert.equal(partly('{"t":"picks"'), ''); assert.equal(pull('```json\n{"t":"text","text":"a",}\n```').out[0].text, 'a'); assert.equal(pull('{"t":"math","steps":[{"eq":"\\sqrt{2}"}]}').out[0].steps[0].eq, '\\sqrt{2}')
+})
+test('small mistakes in what it writes are put right', () => {
+  assert.deepEqual(mend('{"t":"picks","items":[{"name":"Laptop 14" screen","facts":{"Size":"13.4" 2560x1600, 120Hz"},},]}'), { t: 'picks', items: [{ name: 'Laptop 14" screen', facts: { Size: '13.4" 2560x1600, 120Hz' } }] }); assert.deepEqual(mend('{"t":"text","text":"a","items":["b"'), { t: 'text', text: 'a', items: ['b'] }); assert.deepEqual(mend('{"a":[{"b":1]}'), { a: [{ b: 1 }] }); assert.equal(mend('{nonsense}'), null)
+  const r = pull('{"t":"picks","items":[{"name":"A 14" one"}]\n{"t":"next","items":["More?"]}\n', 0); assert.deepEqual(r.out.map(o => o.t), ['picks', 'next']); assert.equal(r.out[0].items[0].name, 'A 14" one')
+})
+test('only known visuals, and nothing they should not bring along', () => {
+  assert.equal(tidy({ t: 'html', text: '<b>' }), null); assert.equal(tidy({ t: 'picks', items: [] }), null); assert.equal(tidy({ t: 'chart', labels: ['a'], series: [] }), null); const b = tidy({ t: 'gallery', key: 'x', state: 'done', pic: 'y', items: [{ image: 'Cat', pic: '../../etc' }, null] }); assert.deepEqual(b, { t: 'gallery', items: [{ image: 'Cat' }] }); assert.equal(tidy(JSON.parse('{"t":"text","text":"a","__proto__":{"x":1}}')).x, undefined); assert.equal(tidy({ t: 'math', steps: [{ eq: '\frac{1}{2}' }] }).steps[0].eq, '\\frac{1}{2}')
+})
+test('formulas are worked out, never run', () => {
+  assert.equal(Math.round(sum('price*(1-down/100)*(rate/1200)/(1-(1+rate/1200)^-360)')({ price: 361000, down: 20, rate: 7.25 })), 1970); assert.equal(sum('-2^2')({}), -4); assert.equal(sum('2^3^2')({}), 512); assert.equal(sum('a > 2 && b < 1 ? 5 : mod(-1,4)')({ a: 1, b: 0 }), 3); assert.equal(sum('max(1,2)+min(3,4)')({}), 5)
+  for (const t of ['constructor', 'constructor(1)', 'a.b', 'alert(1)', 'x=>1', '`a`', 'a[0]', '1;2', '(1', '']) assert.throws(() => sum(t)({}), undefined, t); assert.equal(nice(1959.3, '$'), '$1,959'); assert.equal(nice(4.5, '$'), '$4.50'); assert.equal(nice(-12.5, '%'), '−12.5%'); assert.equal(nice(NaN), '–')
+})
+const made = (lines, more = {}) => { const home = mkdtempSync(join(tmpdir(), 'ask-')), calls = [], told = []; let n = 0, bot; const oc = { call: async (m, p, b) => { calls.push([m, p, b]); if (p === '/api/session') return { data: { id: 'ses_' + ++n } }; const s = p.match(/session\/([^/]+)/)?.[1]; if (p.endsWith('/prompt')) setTimeout(() => (more.run || ((bot, s) => { bot.event({ type: 'session.text.delta', data: { sessionID: s, delta: lines } }); bot.event({ type: 'session.execution.succeeded', data: { sessionID: s } }) }))(bot, s, b), 5); return {} } }; bot = new Askbot({ home, oc, uploads: { find: () => more.file }, emit: m => told.push(JSON.parse(JSON.stringify(m))) }); return { bot, calls, told, home } }
+test('sources are only pages it really saw', async () => {
+  const { bot } = made('', { run: (bot, s) => { const say = (type, data) => bot.event({ type, data: { sessionID: s, ...data } }); say('session.tool.called', { id: '1', input: { query: 'kettles' } }); say('session.tool.success', { id: '1', content: [{ text: 'See https://real.example/a, and more' }] }); say('session.text.delta', { delta: '{"t":"answer","text":"Yes"}\n{"t":"text","text":"b","src":["https://real.example/a/","https://fake.example/b"]}\n{"t":"sources","items":[{"url":"https://www.real.example/a","title":"Real"},{"url":"https://fake.example/b"}]}' }); say('session.execution.succeeded', {}) } })
+  const { id } = await bot.ask({ text: 'kettles?' }); await wait(() => bot.open(id).turns[0].state === 'done'); const t = bot.open(id).turns[0]; assert.deepEqual(t.blocks[1].src, ['https://real.example/a']); assert.deepEqual(t.sources, [{ url: 'https://real.example/a', title: 'Real' }]); assert.deepEqual(t.steps.map(s => [s.q, s.ok]), [['kettles', true]])
+})
+test('it may look things up and nothing else', async () => {
+  const { bot, calls, home } = made('', { run: (bot, s) => { for (const action of ['bash', 'edit', 'websearch']) bot.event({ type: 'permission.asked', data: { sessionID: s, id: action, action } }); bot.event({ type: 'session.text.ended', data: { sessionID: s, text: 'Only plain words.' } }); bot.event({ type: 'session.execution.succeeded', data: { sessionID: s } }) } }); const { id } = await bot.ask({ text: 'hi' }); await wait(() => bot.open(id).turns[0].state === 'done'); assert.deepEqual(calls.filter(c => /reply$/.test(c[1])).map(c => c[2].decision), ['reject', 'reject', 'once']); assert.equal(bot.open(id).turns[0].blocks[0].text, 'Only plain words.')
+  const conf = JSON.parse(readFileSync(join(home, 'askbot/room/opencode.json'), 'utf8')).agent; assert.deepEqual(conf.askbot.permission, { '*': 'deny', websearch: 'allow', webfetch: 'allow' }); assert.deepEqual(conf['askbot-draw'].permission, { '*': 'deny' }); assert.deepEqual(conf['askbot-scene'].permission, { '*': 'deny' }); assert.equal(bot.event({ type: 'session.text.delta', data: { sessionID: 'ses_other', delta: 'x' } }), false)
+})
+test('follow-ups, what was pointed at, marks, names, and leaving nothing behind', async () => {
+  const { bot, calls, home } = made('{"t":"answer","text":"A"}\n{"t":"steps","items":[{"title":"One"}]}'), ask = async o => { const r = await bot.ask(o); await wait(() => bot.open(r.id).turns.at(-1).state === 'done'); return r }; const a = await ask({ text: 'first' }); await ask({ thread: a.id, text: 'second', about: { title: 'One', part: 'the lid' } }); const said = calls.filter(c => c[1].endsWith('/prompt')); assert.equal(said.length, 2); assert.equal(said[0][1], said[1][1]); assert.match(said[1][2].text, /They point at[\s\S]*the lid[\s\S]*They ask: second/)
+  const t = bot.open(a.id).turns[0]; bot.mark(a.id, { turn: t.id, block: t.blocks[1].id, mark: [0] }); bot.rename(a.id, ' Tea '); const again = new Askbot({ home, oc: {}, uploads: {}, emit() {} }); assert.equal(again.all()[0].title, 'Tea'); assert.deepEqual(again.open(a.id).turns[0].blocks[1].mark, [0]); assert.equal(again.open(a.id).session, undefined); assert.throws(() => bot.mark(a.id, { turn: 'x', block: 'y' }), /gone/); await bot.remove(a.id); assert.equal(new Askbot({ home, oc: {}, uploads: {}, emit() {} }).all().length, 0); assert.throws(() => bot.open('../../x'), /gone/)
+  assert.equal(bot.page('../x'), null); assert.equal(bot.pic('../x'), null); await assert.rejects(bot.tile(3, 9, 0), /No such place/); await assert.rejects(bot.ask({ text: '  ' }), /Ask something/)
+})

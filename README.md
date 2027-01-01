@@ -21,6 +21,10 @@ https://github.com/user-attachments/assets/a15d5e93-08b7-4ad5-b713-93dd16128e9f
 
 <br>
 
+### Askbot, new in 1.0
+
+Easelbot is where your AI makes things. Askbot is where you ask it about everything else, and see the answer: a drawing that moves, a map, a chart, a quiz, or the right page of a whole book. Switch between them at the top of the start page.
+
 ### Start
 
 **[Download Easelbot](../../releases/latest)** for Windows, Mac or Linux, and open it. There is also an [app for Android](android/README.md), to follow along from your phone. It finds the AI programs you have and uses the plan you already pay for.

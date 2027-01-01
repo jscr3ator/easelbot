@@ -34,11 +34,19 @@ const localHost = h => /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(h || '')
 const servers = new Map() // folder -> url. Every project gets its own port, so projects can't read each other or the canvas.
 
 export function serveFolder(root, behind) { const k = behind ? root + '\0' + behind : root; if (!servers.has(k)) servers.set(k, open(root, behind).catch(e => { servers.delete(k); throw e })); return servers.get(k) }
+/** An add-on being tried asks here for the websites it reads from, so its preview works like the real thing. */
+const asks = new Map(); export const answerFor = (root, fn) => asks.set(root, fn)
+async function asked(q, r, fn) {
+  if (q.headers['sec-fetch-site'] !== 'same-origin' || q.headers['content-type'] !== 'application/json') return r.writeHead(403).end()
+  let t = ''; for await (const d of q) if ((t += d).length > 1e4) return r.writeHead(413).end()
+  try { const out = await fn(JSON.parse(t)); r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(out)) } catch (e) { r.writeHead(e.status || 400, { 'content-type': 'application/json' }).end(JSON.stringify({ error: e.message })) }
+}
 /** `behind` is the project's own server: it gets whatever is not a file here. */
 async function open(root, behind) {
   const s = createServer((q, r) => {
     let path; try { path = new URL(q.url, 'http://x').pathname } catch { return r.writeHead(400).end() }
     if (!localHost(q.headers.host)) return r.writeHead(404, { 'content-type': 'text/plain' }).end('Not found')
+    if (path === '/_easel/get' && q.method === 'POST' && asks.has(root)) return asked(q, r, asks.get(root))
     const read = ['GET', 'HEAD'].includes(q.method), { file: f, to } = read ? pageAt(root, path, !behind && /text\/html/.test(q.headers.accept || '')) : {}
     if (to) return r.writeHead(302, { location: to + (q.url.match(/\?.*/)?.[0] || ''), 'cache-control': 'no-store' }).end()
     if (!f && behind && !path.split('/').some(s => s.startsWith('.'))) return pass(q, r, behind)

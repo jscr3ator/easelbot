@@ -53,7 +53,9 @@ test('it learns how Easelbot works once, and planning tells it to change nothing
 })
 test('signed out is said in plain words, and a stranger with the same name is not trusted', async t => {
   const x = speak(t, 'FAKE_SIGNED_OUT=1'), s = await x.c.state(true); assert.equal(s.signedIn, false); assert.match(s.why, /not signed in/); assert.equal(s.models.length, 0)
-  const y = on(t, (o, home) => { const f = join(home, 'p'); writeFileSync(f, '#!/bin/sh\necho usage: something else\nexit 1\n'); chmodSync(f, 0o755); return new Speaker(o, { ...gem, bin: f }) }); assert.match((await y.c.state(true)).why, /does not answer the way/); assert.match(said('X', 'Codex token refresh failed: Please log in again'), /not signed in/); assert.match(said('X', 'Free usage limit reached.'), /used up its limit/)
+  const y = on(t, (o, home) => { const f = join(home, 'p'); writeFileSync(f, '#!/bin/sh\necho usage: something else\nexit 1\n'); chmodSync(f, 0o755); return new Speaker(o, { ...gem, bin: f }) }); assert.match((await y.c.state(true)).why, /does not answer the way.*It said: “usage: something else”/)
+  assert.equal((await new Speaker({ home: y.home, emit() {} }, { ...gem, bin: join(y.home, 'p') }).state()).signedIn, null) // after a restart it is looked at again
+  assert.match(said('X', 'Codex token refresh failed: Please log in again'), /not signed in/); assert.match(said('X', 'Free usage limit reached.'), /used up its limit/)
 })
 test('tools reach programs that can only start commands, through the bridge', async t => {
   const seen = [], server = createServer((q, r) => { let s = ''; q.on('data', d => s += d).on('end', () => { seen.push(JSON.parse(s)); if (!JSON.parse(s).id) return r.writeHead(202).end(); r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { ok: true } })) }) }); await new Promise(r => server.listen(0, '127.0.0.1', r)); t.after(() => server.close()); const url = `http://127.0.0.1:${server.address().port}/tools/secret`

@@ -6,6 +6,7 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { near } from './files.mjs'
 import { saved } from './saved.mjs'
+import { where } from './start.mjs'
 import { Used, since } from './used.mjs'
 const bad = (m, status = 400) => Object.assign(new Error(m), { status }), id = () => randomBytes(8).toString('hex')
 const str = (v, max, what) => { if (typeof v !== 'string' || !v.trim()) throw bad(`${what} is empty.`); if (v.length > max) throw bad(`${what} is too long.`); return v.trim() }
@@ -13,6 +14,17 @@ const slug = (t, what = 'The name') => { const s = str(t, 80, what).toLowerCase(
 /** A command line as separate words. Quotes keep words together; nothing is ever handed to a shell. */
 export const words = s => [...String(s).matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map(m => m[1] ?? m[2] ?? m[3])
 const plainError = e => { e = String(e || ''); return /ENOENT|ChildProcess|not found/i.test(e) && !/HTTP/.test(e) ? 'The program for this app is not installed on your computer.' : /<html|<!doctype/i.test(e) ? 'Nothing at that address answers like an app connection.' : /401|Unauthorized/i.test(e) ? 'It did not accept the sign-in.' : e.split('\n')[0].slice(0, 160) }
+const noSignIn = 'Get OpenCode, open Easelbot again, then press Sign in here. It will work with OpenCode’s models only.'
+/** Whether a saved app answers, asked directly. A program is only looked for, never started. */
+async function answers(a) {
+  if (!a.url) return where(a.command[0]) ? { state: 'saved', why: 'It starts when an agent needs it.' } : { state: 'failed', why: 'The program for this app is not installed on your computer.' }
+  try {
+    const r = await fetch(a.url, { method: 'POST', signal: AbortSignal.timeout(8000), headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...a.headers }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'easelbot', version: '1' } } }) }); r.body?.cancel().catch(() => {})
+    if (r.status === 401 || r.status === 403) return a.headers ? { state: 'failed', why: 'It did not accept the key. Remove it and add it again with a new one.' } : { state: 'needs_auth', why: noSignIn }
+    if (r.ok && /json|event-stream/.test(r.headers.get('content-type') || '')) return { state: 'connected', why: '' }
+    return { state: 'failed', why: r.status >= 500 ? 'The app has a problem of its own right now. Try again later.' : 'Nothing at that address answers like an app connection.' }
+  } catch (e) { return { state: 'failed', why: e.name === 'TimeoutError' ? 'It took too long to answer.' : 'It could not be reached. Check your internet connection.' } }
+}
 /** When a schedule runs next, after the moment `from`. */
 export function nextRun(w, from = Date.now()) {
   if (w.type === 'once') { const t = new Date(w.at).getTime(); return t > from ? t : null }
@@ -35,7 +47,7 @@ const faceOf = (id, a) => { const [logo, tint] = { opencode: ['O', '#3a3f44'], '
 
 export class Setup {
   constructor({ home, oc, boards, programs, used = new Used(home) }) {
-    Object.assign(this, { home, oc, boards, programs, put: new Map(), used }); this.file = join(home, 'setup.json'); this.d = { apps: [], snippets: [], buttons: {}, schedules: [], programs: [] }
+    Object.assign(this, { home, oc, boards, programs, put: new Map(), asked: new Map(), used }); this.file = join(home, 'setup.json'); this.d = { apps: [], snippets: [], buttons: {}, schedules: [], programs: [] }
     if (existsSync(this.file)) {
       const valid = d => ['apps', 'programs', 'snippets', 'schedules'].every(k => d[k] === undefined || Array.isArray(d[k]) && d[k].every(Boolean)) &&
         (d.programs || []).every(p => typeof p.id === 'string' && Array.isArray(p.command) && typeof p.command[0] === 'string')
@@ -60,8 +72,14 @@ export class Setup {
     await Promise.all(this.reach(dir).filter(a => !done.has(a.name)).map(async a => { done.add(a.name); try { await this.oc.call('PUT', `/api/experimental/mcp/${a.name}${this.q(dir)}`, { config: this.config(a) }) } catch (e) { done.delete(a.name); console.error('Could not add an app:', plainError(e.message)) } }))
   }
   async everywhere(a, how) { await Promise.all([...this.put.keys()].filter(d => !a.dir || a.dir === d).map(d => how(d).catch(() => {}))) }
+  /** Without OpenCode nobody else knows how the apps are, so each is asked here. A slow one shows as pending, and the page looks again. */
+  async ownApps(dir) {
+    const mine = this.reach(dir), now = Date.now(), slow = new Promise(r => setTimeout(r, 1500).unref())
+    await Promise.race([slow, Promise.all(mine.filter(a => !a.off).map(a => { const had = this.asked.get(a); if (had && (!had.is || now - had.at < 60000)) return had.wait; const q = { at: now }; this.asked.set(a, q); return q.wait = answers(a).then(is => { q.is = is }) }))])
+    return { lacking: true, apps: mine.map(a => ({ name: a.name, title: a.label, state: 'pending', why: '', ...(a.off ? { state: 'disabled' } : this.asked.get(a)?.is), link: null, mine: true, only: !!a.dir, at: a.url || a.command.join(' '), key: !!a.headers })) }
+  }
   async apps({ board }) {
-    const dir = this.dir(board); await this.apply(dir); const { data } = await this.oc.call('GET', '/api/mcp' + this.q(dir))
+    const dir = this.dir(board); if (this.oc.missing) return this.ownApps(dir); await this.apply(dir); const { data } = await this.oc.call('GET', '/api/mcp' + this.q(dir))
     this.others = data.map(x => x.name).filter(n => n !== 'canvas')
     return { apps: data.filter(x => x.name !== 'canvas').map(x => { const a = this.reach(dir).find(a => a.name === x.name), s = x.status; return { name: x.name, title: a?.label || x.title || x.name, state: s.status, why: s.status === 'failed' ? plainError(s.error) : '', link: x.integrationID || null, mine: !!a, only: !!a?.dir, at: a ? a.url || a.command.join(' ') : '', key: !!a?.headers } }) }
   }
@@ -74,14 +92,15 @@ export class Setup {
   }
   async turnApp({ board, name, on }) {
     const a = this.d.apps.find(a => a.name === name), dir = this.dir(board); if (!a) { await this.oc.call('POST', `/api/experimental/mcp/${encodeURIComponent(name)}/${on ? 'connect' : 'disconnect'}${this.q(dir)}`, {}); return {} }
-    a.off = !on; this.save(); await this.everywhere(a, d => this.oc.call('PUT', `/api/experimental/mcp/${a.name}${this.q(d)}`, { config: this.config(a) })); return {}
+    a.off = !on; this.asked.delete(a); this.save(); await this.everywhere(a, d => this.oc.call('PUT', `/api/experimental/mcp/${a.name}${this.q(d)}`, { config: this.config(a) })); return {}
   }
   async dropApp({ name }) { const a = this.d.apps.find(a => a.name === name); if (!a) throw bad('That app comes from your OpenCode settings. Turn it off here, or remove it there.'); this.d.apps = this.d.apps.filter(x => x !== a); this.save(); await this.everywhere(a, async d => { this.put.get(d)?.delete(a.name); await this.oc.call('DELETE', `/api/experimental/mcp/${a.name}${this.q(d)}`) }); return {} }
 
   /* ----- signing in: the same steps for an app and for an AI account ----- */
   link(l) { if (!/^[\w.@-]{1,120}$/.test(l || '')) throw bad('That can not be signed in to.'); return `/api/integration/${encodeURIComponent(l)}` }
   async signIn({ board, link, method }) {
-    const at = this.link(link), q = this.q(this.dir(board)), { data } = await this.oc.call('GET', at + q), m = data.methods.find(m => m.type === 'oauth' && (!method || m.id === method)); if (!m) throw bad('This one needs a key instead.')
+    const at = this.link(link), q = this.q(this.dir(board)); if (this.oc.missing) throw bad('Signing in here needs OpenCode, which is not running on this computer.')
+    const { data } = await this.oc.call('GET', at + q), m = data.methods.find(m => m.type === 'oauth' && (!method || m.id === method)); if (!m) throw bad('This one needs a key instead.')
     const { data: a } = await this.oc.call('POST', at + '/connect/oauth' + q, { methodID: m.id }, 45000).catch(e => { throw bad(/Dynamic Client|registration/i.test(e.message) ? 'This app only lets approved programs sign in. Use a key instead, if it offers one.' : plainError(e.message)) })
     if (!/^https?:/.test(a.url)) throw bad('It gave no safe page to sign in on.'); return { attempt: a.attemptID, url: a.url, say: a.instructions, code: a.mode === 'code' }
   }

@@ -31,7 +31,7 @@ class Talker extends Claude {
   start(dir) {
     const bin = this.path(); if (!bin) throw bad(`${this.name} is not installed on this computer.`)
     const child = launch(bin, this.args, { cwd: dir, detached: true, env: environment(), stdio: ['pipe', 'pipe', 'pipe'] }), r = { child, n: 0, wait: new Map(), err: '', busy: false, asks: new Map(), sent: new Set(), names: new Map(), calls: new Map(), line: [] }; let buf = ''
-    child.stdout.setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\n')) >= 0;) { const l = buf.slice(0, i); buf = buf.slice(i + 1); let m; try { m = JSON.parse(l) } catch { continue } if (m && typeof m === 'object') try { this.got(r, m) } catch (e) { console.error(this.name + ':', e.message) } } if (buf.length > 6e7) buf = '' })
+    child.stdout.setEncoding('utf8').on('data', d => { buf += d; for (let i; (i = buf.indexOf('\n')) >= 0;) { const l = buf.slice(0, i); buf = buf.slice(i + 1); let m; try { m = JSON.parse(l) } catch { r.stray = ((r.stray || '') + l + '\n').slice(0, 1500); continue } if (m && typeof m === 'object') try { this.got(r, m) } catch (e) { console.error(this.name + ':', e.message) } } if (buf.length > 6e7) buf = '' })
     child.stderr.on('data', d => { r.err = (r.err + d).slice(-1500) }); child.stdin.on('error', () => {}); child.on('error', e => { r.err = e.message })
     child.on('close', () => { r.dead = true; for (const w of r.wait.values()) w(null, new Error(r.err || `${this.name} closed by itself.`)); r.wait.clear(); if (r.sid && this.runs.get(r.sid) === r) this.runs.delete(r.sid); if (r.busy) this.over(r, r.stopped ? 'interrupted' : 'failed', said(this.name, r.err || `${this.name} closed by itself. Try again.`)) }); return r
   }
@@ -73,10 +73,10 @@ export class Codex extends Talker {
   constructor(o) { super({ ...o, as: { provider: 'codex-cli', tag: 'cx', name: 'Codex', folder: 'codex', program: 'codex', args: ['app-server'] } }) }
   async hello(r) { await this.rpc(r, 'initialize', { clientInfo: { name: 'easelbot', title: 'Easelbot', version: '1' } }, 15000); this.tell(r, { method: 'initialized' }) }
   async state(fresh) {
-    if (this.known && Date.now() - this.known.at < (fresh ? 20000 : 6e5)) return this.known; if (this.looking) return this.looking; if (!this.path()) return { installed: false }
+    if (this.known && Date.now() - this.known.at < (fresh ? this.known.signedIn ? 20000 : 0 : 6e5)) return this.known; if (this.looking) return this.looking; if (!this.path()) return { installed: false }
     return this.looking = (async () => { let r; try { r = this.start(this.home); await this.hello(r); const [a, m] = await Promise.all([this.rpc(r, 'account/read', {}, 12000), this.rpc(r, 'model/list', {}, 12000)]), plan = a.account?.planType || ''
       const on = !!a.account || a.requiresOpenaiAuth === false; return this.known = { at: Date.now(), installed: true, signedIn: on, plan: /unknown/.test(plan) ? '' : plan.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()), models: on ? m.data.filter(x => !x.hidden).map(x => ({ id: x.id, providerID: this.provider, name: 'Codex ' + x.displayName, about: x.description, capabilities: { tools: true, input: x.inputModalities?.includes('image') === false ? ['text'] : ['text', 'image'], output: ['text'] }, variants: (x.supportedReasoningEfforts || []).map(e => ({ id: e.reasoningEffort })) })) : [] }
-    } catch (e) { console.error('Codex:', e.message); return this.known || { installed: true, signedIn: false, models: [] } } finally { r?.child.kill(); this.looking = null } })()
+    } catch (e) { console.error('Codex:', e.message); return this.known?.signedIn ? this.known : { installed: true, signedIn: false, models: [], why: said(this.name, e.message) } } finally { r?.child.kill(); this.looking = null } })()
   }
   async begin(r, s, conf) {
     await this.hello(r); const own = await this.rpc(r, 'config/read', {}, 15000).catch(() => null), mcp_servers = Object.fromEntries(Object.keys(own?.config?.mcp_servers || {}).filter(k => !conf[k]).map(k => [k, { enabled: false }])) // the same rule as everywhere in Easelbot: only the apps on its own page
@@ -145,6 +145,10 @@ export class Codex extends Talker {
 
 /** Programs whose maker allows other apps like this one, but no sharing of an account: only its owner may ask them. Google says so for Antigravity (antigravity.google/terms). */
 const alone = new Set(['antigravity'])
+/** How to get a newer version, for programs whose older ones can not work here yet. */
+const newer = { antigravity: 'agy update', cursor: 'curl https://cursor.com/install -fsS | bash, then cursor-agent login' }
+/** The first thing a program said for people instead of for Easelbot, short enough to show. */
+const firstWords = r => [r?.err, r?.stray].map(t => String(t || '').replace(colours, '').split('\n').map(l => l.trim()).filter(Boolean)[0]).find(Boolean)?.slice(0, 120)
 /** Everything that speaks the Agent Client Protocol. The list follows its public registry. */
 export const speakers = [
   ['gemini', 'Gemini', 'gemini', ['--acp'], 'geminicli.com', 'google #3b78e7'], ['antigravity', 'Antigravity', 'agy', ['acp'], 'antigravity.google/docs/cli', 'A #3b5bdb'], ['copilot', 'GitHub Copilot', 'copilot', ['--acp'], 'github.com/features/copilot/cli', 'githubcopilot #24292f'], ['cursor', 'Cursor', 'cursor-agent', ['acp'], 'cursor.com/cli', 'C #26241f'],
@@ -158,7 +162,7 @@ const jobs = { execute: 'bash', read: 'read', search: 'grep', fetch: 'webfetch',
 /** Where Antigravity keeps pictures and notes for itself. Looking there is thinking, not a file of the project. */
 const notes = /[\\/]\.gemini[\\/]antigravity-cli[\\/]brain[\\/]/
 export class Speaker extends Talker {
-  constructor(o, d) { super({ ...o, bin: d.bin, as: { provider: 'acp-' + d.id, tag: 'ac' + d.id.replace(/[^a-z0-9]/g, ''), name: d.name, folder: 'acp-' + d.id, program: d.program, args: d.args, about: d } }); this.memo = join(this.spot, 'known.json'); try { this.known = JSON.parse(readFileSync(this.memo, 'utf8')) } catch {} }
+  constructor(o, d) { super({ ...o, bin: d.bin, as: { provider: 'acp-' + d.id, tag: 'ac' + d.id.replace(/[^a-z0-9]/g, ''), name: d.name, folder: 'acp-' + d.id, program: d.program, args: d.args, about: d } }); this.memo = join(this.spot, 'known.json'); try { const k = JSON.parse(readFileSync(this.memo, 'utf8')); if (k.signedIn) this.known = k } catch {} } // what went wrong last time may be fixed by now, so that is looked at again
   hello(r) { return this.rpc(r, 'initialize', { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: 'easelbot', title: 'Easelbot', version: '1' } }, 25000) }
   /** The models it offers. Some call this a setting, some have a list of their own. */
   picks(n) { const o = (n?.configOptions || []).find(x => x.category === 'model' && x.type === 'select'), flat = (o?.options || []).flatMap(x => x.options || [x]); return { option: o?.id, now: o?.currentValue || n?.models?.currentModelId, all: o ? flat.map(x => ({ id: x.value, name: x.name })) : (n?.models?.availableModels || []).map(x => ({ id: x.modelId, name: x.name })) } }
@@ -168,7 +172,7 @@ export class Speaker extends Talker {
     if (this.known?.signedIn && Date.now() - this.known.at < 6e5) return { ...this.known, installed: true }
     return this.looking ??= (async () => { let r; const keep = k => { this.known = { at: Date.now(), ...k }; writeFileSync(this.memo, JSON.stringify(this.known)); return { ...this.known, installed: true } }
       try { r = this.start(this.home); const i = await this.hello(r), sees = !!i.agentCapabilities?.promptCapabilities?.image; try { const n = await this.rpc(r, 'session/new', { cwd: this.home, mcpServers: [] }, 25000), p = this.picks(n); this.known = { sees }; return keep({ signedIn: true, sees, models: this.models(p.all, p.now) }) } catch (e) { return keep({ signedIn: false, models: [], why: said(this.name, e.code === -32000 ? 'sign in' : e.message) }) } }
-      catch (e) { return keep({ signedIn: false, models: [], why: `A program called ${this.program} is here, but it does not answer the way ${this.name} should. It may be an older version, or something else with the same name.` }) } finally { r?.child.kill(); this.looking = null } })()
+      catch (e) { return keep({ signedIn: false, models: [], why: newer[this.about.id] ? `${this.name} did not answer. It probably needs an update. In a terminal, type ${newer[this.about.id]}.` : `A program called ${this.program} is here, but it does not answer the way ${this.name} should. It may be an older version, or something else with the same name.${firstWords(r) ? ` It said: “${firstWords(r)}”` : ''}` }) } finally { r?.child.kill(); this.looking = null } })()
   }
   /** A new conversation tells which models there are, and which one is meant by “default”. So the name is known after the first message, without a visit to the setup. */
   learn(r, p, sees) {
